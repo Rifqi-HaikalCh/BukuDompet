@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@source "./**/*.tsx";
+
+:root {
+  --bg-oat: #FFFDF9; --bg-vanilla: #F6F0E4; --ink-espresso: #3D352E; --ink-mocha: #7A6E65;
+  --matcha: #58CC02; --matcha-lip: #46A302; --matcha-soft: #EFFBE6;
+  --sky: #38B6FF; --sky-lip: #1E88E5; --sky-soft: #EEF8FF;
+  --honey: #FFC800; --honey-lip: #E5A400; --honey-soft: #FFFBEB;
+  --peach: #FF8B7B; --peach-lip: #E06353; --peach-soft: #FFF2F0;
+  --berry: #FF4B4B; --berry-lip: #EA2B2B; --berry-soft: #FFF0F0;
+  --taro: #CE82FF; --taro-lip: #A552DB; --taro-soft: #F8F0FF;
+}
+body { margin: 0; background: #FFFDF9; }
