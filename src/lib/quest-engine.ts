@@ -100,7 +100,8 @@ export function computeMetric(
   inputs: MetricInputs,
   win: MetricWindow
 ): number {
-  const tx = inputs.transactions.filter((t) => inWin(t.transaction_date, win));
+  // Catatan tanggal lampau (V5.7) tidak boleh menambah progres misi/medali.
+  const tx = inputs.transactions.filter((t) => !t.backdated && inWin(t.transaction_date, win));
   const stories = inputs.stories.filter((s) => inWin(s.date, win));
   const plays = inputs.arcadePlays.filter(
     (p) => inWin(p.date, win) && p.passed
@@ -341,7 +342,7 @@ export const MEDAL_CATALOG: MedalDef[] = [
     title: "Jagoan Arcade", description: "Lima puluh game lulus.",
     requirementLabel: "Lulus 50 game", metric: "arcade_passes", threshold: 50 }),
   medal({ id: "arcade_24", family: "Petualang Arcade", audience: "schoolchild", tier: "diamond", glyph: "gamepad",
-    title: "Master 24 Mode", description: "Semua 24 mode arcade sudah kamu taklukkan.",
+    title: "Master 24 Permainan", description: "24 permainan arcade yang berbeda sudah kamu taklukkan.",
     requirementLabel: "Lulus 24 mode berbeda", metric: "arcade_modes", threshold: 24 }),
 ];
 
@@ -467,6 +468,13 @@ export function questsForAudience(aud: QuestAudience): QuestDef[] {
 
 export const DAILY_QUEST_REWARD = { points: 15, xp: 25 } as const;
 export const WEEKLY_QUEST_REWARD = { points: 150, xp: 120 } as const;
+/** Anak SD mendapat Poin lebih besar (Stage XP tetap sama agar laju tumbuh pet tidak berubah). */
+export const KID_DAILY_QUEST_REWARD = { points: 40, xp: 25 } as const;
+export const KID_WEEKLY_QUEST_REWARD = { points: 300, xp: 120 } as const;
+export function questReward(aud: QuestAudience, period: QuestPeriod): { points: number; xp: number } {
+  if (aud === "schoolchild") return period === "daily" ? KID_DAILY_QUEST_REWARD : KID_WEEKLY_QUEST_REWARD;
+  return period === "daily" ? DAILY_QUEST_REWARD : WEEKLY_QUEST_REWARD;
+}
 export const DAILY_QUEST_SLOTS = 3;
 export const WEEKLY_QUEST_SLOTS = 2;
 
@@ -544,7 +552,7 @@ export function getActiveQuests(
     const win = def.period === "daily" ? dayWindow(today) : weekWindow(today);
     const value = computeMetric(def.metric, inputs, win);
     const claimKey = questClaimKey(profileId, def.id, periodKey);
-    const reward = def.period === "daily" ? DAILY_QUEST_REWARD : WEEKLY_QUEST_REWARD;
+    const reward = questReward(aud, def.period);
     return {
       def,
       periodKey,

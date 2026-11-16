@@ -41,7 +41,7 @@ export interface ArcadePlay {
   passed: boolean;
   /** true bila ronde ini mendapat hadiah Poin (otomatis saat lulus, selama batas hadiah harian belum habis). */
   rewardClaimed: boolean;
-  /** Versi 5.2: level kesulitan saat ronde dimainkan (1..5). Data lama tidak punya field ini. */
+  /** Versi 5.2: level kesulitan saat ronde dimainkan (1..10). Data lama tidak punya field ini. */
   level?: number;
   /** Versi 5.2: Poin yang benar-benar diterima dari ronde ini. */
   pointsEarned?: number;
@@ -98,6 +98,8 @@ export interface SavingsGoal {
   savedAmount: number;
   createdAt: string;
   completedAt?: string;
+  /** Tampilan pilihan pemilik (V5.7): karakter dan warna latar celengan. */
+  skin?: { character: string; bg: string };
 }
 
 /* ───────────────────────── Beranda Keluarga ───────────────────────── */
@@ -174,14 +176,14 @@ export interface ReminderEntry {
 /** Panjang siklus reset Beranda Keluarga & Chat (hari). */
 export const FEED_CYCLE_DAYS = 7;
 
-/** Arcade Versi 5.2: 5 level kesulitan per game. */
-export const ARCADE_MAX_LEVEL = 5;
-export const ARCADE_LEVEL_NAMES = ["", "Pemula", "Penjelajah", "Petualang", "Jagoan", "Legenda"] as const;
+/** Arcade V6: 10 level per game (dua level per tingkat isi soal). */
+export const ARCADE_MAX_LEVEL = 10;
+export const ARCADE_LEVEL_NAMES = ["", "Tunas", "Pemula", "Penjelajah", "Pengembara", "Petualang", "Pemberani", "Jagoan", "Juara", "Pahlawan", "Legenda"] as const;
 /** Naik level setelah lulus sekian ronde di level itu, atau 1 ronde dengan skor sempurna. */
 export const ARCADE_CLEARS_TO_LEVEL_UP = 2;
 /** Hadiah ronde lulus menurut level (indeks = level). Makin sulit, makin besar. */
-export const ARCADE_LEVEL_POINTS = [0, 6, 8, 10, 12, 15] as const;
-export const ARCADE_LEVEL_XP = [0, 8, 10, 12, 15, 18] as const;
+export const ARCADE_LEVEL_POINTS = [0, 20, 25, 30, 35, 40, 50, 60, 70, 85, 100] as const;
+export const ARCADE_LEVEL_XP = [0, 8, 10, 12, 14, 16, 18, 20, 22, 26, 30] as const;
 /** Maksimal ronde berhadiah per hari (ronde lain tetap boleh dimainkan, hanya tanpa Poin). */
 export const ARCADE_DAILY_REWARD_LIMIT = 4;
 /** Batas bermain bawaan (bisa diubah Supervisor per anak). */
@@ -190,5 +192,5 @@ export const ARCADE_LIMIT_ROUND_OPTIONS = [4, 6, 8, 10, 12] as const;
 export const ARCADE_LIMIT_MINUTE_OPTIONS = [10, 15, 20, 30, 45] as const;
 
 /** Hadiah menulis cerita. */
-export const STORY_REWARD_POINTS = 15;
+export const STORY_REWARD_POINTS = 50;
 export const STORY_REWARD_XP = 25;

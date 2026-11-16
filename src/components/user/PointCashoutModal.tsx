@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/MoneyInput";
 import { ChipScroller } from "@/components/ui/ChipScroller";
 import React, { useState } from "react";
 import { Drawer } from "vaul";
@@ -145,12 +146,9 @@ export function PointCashoutModal() {
                   <label className="block text-xs font-display font-extrabold uppercase tracking-wider text-[#7A6E65] mb-1.5">
                     Jumlah Poin yang Ingin Dicairkan (Min. 1.000)
                   </label>
-                  <input
-                    type="number"
-                    min={1000}
-                    max={userProfile.points_balance}
+                  <GroupedNumberInput
                     value={pointsInput}
-                    onChange={(e) => setPointsInput(e.target.value)}
+                    onChange={setPointsInput}
                     className="w-full px-4 py-3 rounded-2xl border-2 border-[#E6DFD2] bg-white font-display font-extrabold tabular-nums text-lg text-[#3D352E] focus:outline-none focus:border-[#FFC800]"
                   />
                   <ChipScroller label="Nominal tukar cepat" className="mt-2">

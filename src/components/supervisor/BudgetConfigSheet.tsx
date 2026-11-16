@@ -100,6 +100,11 @@ export function BudgetConfigSheet({ userId, name, open, onOpenChange }: { userId
         <div>
           <MoneyInput label="Anggaran bulanan" value={budget ?? String(cur.monthlyBudget)} onChange={setBudget} />
           {errors.monthlyBudget && <p className="mt-1 text-xs font-bold text-[#C83E2B]">{errors.monthlyBudget}</p>}
+          {cur.incomeMode === "weekly" && (
+            <p className="mt-1 text-[11px] font-bold text-[#1B4F7A] leading-snug">
+              {name} menerima uang per minggu ({formatRupiah(cur.weeklyAmount ?? 0)}). Uang terbuka tiap minggu sampai anggaran bulanan ini; mengubah cara menerima uang dilakukan {name} dari menu Ubah Target.
+            </p>
+          )}
         </div>
         <div>
           <MoneyInput label="Tabungan wajib per bulan" value={saving ?? String(cur.mandatorySavingsTarget)} onChange={setSaving} />

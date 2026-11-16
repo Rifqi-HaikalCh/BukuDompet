@@ -56,6 +56,11 @@ export interface TransactionRecord {
   verifiedAt?: string;
   verifiedBy?: string;
   createdBy?: string;
+  /**
+   * Catatan yang diisi untuk tanggal yang sudah lewat. Tetap dihitung sebagai uang, tetapi tidak memberi
+   * poin/XP, tidak menyentuh streak, misi, dan tidak mengubah Peta Perjalanan.
+   */
+  backdated?: boolean;
 }
 
 export const EXPENSE_CATEGORIES: {
@@ -311,6 +316,8 @@ export interface SpendingDetectiveReport {
   monthlySpendablePool: number;
   totalIncomeThisMonth: number;
   totalSpentThisMonth: number;
+  /** Selisih "Cocokkan Saldo Nyata" bulan ini yang ikut dihitung di total terpakai (+ = uang hilang, - = uang lebih). */
+  adjustmentThisMonth: number;
   remainingMonthlyPool: number;
   remainingTotalBalanceThisMonth: number;
   daysInMonth: number;
@@ -390,6 +397,8 @@ export function analyzeSpendingDetective(params: {
   petCustomName?: string;
   isProudComboActive?: boolean;
   referenceDateStr?: string;
+  /** Uang per minggu (anak yang menerima uang mingguan): jatah mingguan = uang itu dikurangi porsi tabungan. */
+  weeklyIncome?: number;
 }): SpendingDetectiveReport {
   const {
     transactions: rawTransactions,
@@ -438,9 +447,19 @@ export function analyzeSpendingDetective(params: {
     effectiveMonthlyAllowance - monthlySavingTarget
   );
 
-  const totalSpentThisMonth = monthlyTx
-    .filter((t) => t.type === "expense")
-    .reduce((acc, t) => acc + Number(t.total_amount), 0);
+  // Penyesuaian kas dari "Cocokkan Saldo Nyata": uang hilang menambah terpakai, uang lebih menguranginya.
+  // Tidak ikut skor harian/Detektif (bukan jajan), tetapi harus tampil di Kalkulasi Otomatis.
+  const adjustments = rawTransactions.filter((t) => t.type === "adjustment" && t.verificationStatus !== "rejected");
+  const signedAdj = (t: TransactionRecord) => (t.adjustmentDirection === "gain" ? -1 : 1) * (Number(t.total_amount) || 0);
+  const adjustmentThisMonth = adjustments.filter((t) => t.transaction_date.startsWith(monthPrefix)).reduce((a, t) => a + signedAdj(t), 0);
+  const adjustmentThisWeek = adjustments
+    .filter((t) => t.transaction_date >= sevenDaysAgoStr && t.transaction_date <= todayStr)
+    .reduce((a, t) => a + signedAdj(t), 0);
+
+  const totalSpentThisMonth = Math.max(
+    0,
+    monthlyTx.filter((t) => t.type === "expense").reduce((acc, t) => acc + Number(t.total_amount), 0) + adjustmentThisMonth
+  );
 
   const todayExpenses = todayTx.filter((t) => t.type === "expense");
   const todayTotalSpend = todayExpenses.reduce(
@@ -475,10 +494,14 @@ export function analyzeSpendingDetective(params: {
   );
   const remainingDailySafeSpend = Math.max(0, dssl - todayTotalSpend);
 
-  const weeklyBudgetAllowance = Math.round(monthlySpendablePool / 4);
-  const totalSpentThisWeek = weeklyTx
-    .filter((t) => t.type === "expense")
-    .reduce((acc, t) => acc + Number(t.total_amount), 0);
+  const weeklyBudgetAllowance =
+    params.weeklyIncome && params.weeklyIncome > 0
+      ? Math.max(0, Math.round(params.weeklyIncome - (monthlySavingTarget * 12) / 52))
+      : Math.round(monthlySpendablePool / 4);
+  const totalSpentThisWeek = Math.max(
+    0,
+    weeklyTx.filter((t) => t.type === "expense").reduce((acc, t) => acc + Number(t.total_amount), 0) + adjustmentThisWeek
+  );
   const remainingWeeklyBudget = Math.max(
     0,
     weeklyBudgetAllowance - totalSpentThisWeek
@@ -648,6 +671,7 @@ export function analyzeSpendingDetective(params: {
     monthlySpendablePool,
     totalIncomeThisMonth,
     totalSpentThisMonth,
+    adjustmentThisMonth,
     remainingMonthlyPool,
     remainingTotalBalanceThisMonth,
     daysInMonth,

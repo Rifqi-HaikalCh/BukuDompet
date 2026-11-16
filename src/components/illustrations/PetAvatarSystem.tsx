@@ -43,6 +43,8 @@ import {
   memo,
   useContext,
   useId,
+  useRef,
+  useState,
   type ComponentType,
   type ReactElement,
   type ReactNode,
@@ -50,6 +52,7 @@ import {
 import {
   MotionConfig,
   motion,
+  useAnimationControls,
   useReducedMotion,
   type TargetAndTransition,
   type Transition,
@@ -280,7 +283,7 @@ export const SLOT_LABEL: Record<AccessorySlot, string> = {
 };
 
 /* ═════════════════════════════════════════════════════════════
- *  KATALOG KOSMETIK — 176 item (144 dasar + 32 aura/latar Butik V5.1).
+ *  KATALOG KOSMETIK — 214 item (144 dasar + 32 aura/latar Butik V5.1 + 38 item V6.1).
  *  96 dijual di Shop, 48 eksklusif drop dari peti Peta Jalur Kas Harian.
  * ═════════════════════════════════════════════════════════════ */
 
@@ -455,13 +458,59 @@ const ACCESSORY_EXTRA: readonly AccessoryItem[] = [
   { id: "bg_city_night", name: "Atap Kota Malam Hari", slot: "background", stageRequirement: 8, pricePoints: 0, source: "path_drop", gender: "unisex", description: "Atap gedung dengan gemerlap lampu kota di kejauhan." },
 ];
 
-/** Seluruh katalog: 48 item dasar + 96 tambahan + 32 aura/latar Butik (V5.1) = 176 item. */
+/** V6.1: 38 item kepala, wajah, dan leher. Fase 1 dan 2 masing-masing 10 item, fase 3..8 masing-masing 3. */
+const ACCESSORY_PLUS: readonly AccessoryItem[] = [
+  { id: "head_party_hat", name: "Topi Pesta Kerucut", slot: "head", stageRequirement: 1, pricePoints: 400, source: "shop", gender: "unisex", description: "Topi kerucut biru bergaris kuning dengan pompom yang bergoyang." },
+  { id: "head_sprout_leaf", name: "Tunas Daun Mungil", slot: "head", stageRequirement: 1, pricePoints: 400, source: "shop", gender: "unisex", description: "Dua helai daun hijau tumbuh di puncak kepala dan melambai pelan." },
+  { id: "head_big_red_bow", name: "Pita Merah Jumbo", slot: "head", stageRequirement: 1, pricePoints: 400, source: "shop", gender: "unisex", description: "Pita merah besar yang mengembang, manis untuk siapa saja." },
+  { id: "head_propeller_cap", name: "Topi Baling-baling", slot: "head", stageRequirement: 1, pricePoints: 400, source: "shop", gender: "unisex", description: "Topi kuning-biru dengan baling-baling yang terus berputar." },
+  { id: "face_star_sticker", name: "Stiker Bintang Pipi", slot: "face", stageRequirement: 1, pricePoints: 300, source: "shop", gender: "unisex", description: "Stiker bintang kuning di pipi, tanda anak hebat." },
+  { id: "face_clown_nose", name: "Hidung Badut Merah", slot: "face", stageRequirement: 1, pricePoints: 300, source: "shop", gender: "unisex", description: "Hidung bulat merah yang membal, bikin semua tertawa." },
+  { id: "face_heart_cheeks", name: "Pipi Hati Berdebar", slot: "face", stageRequirement: 1, pricePoints: 300, source: "shop", gender: "unisex", description: "Dua hati merah muda berdenyut di pipi." },
+  { id: "neck_baby_bib", name: "Celemek Makan Mungil", slot: "neck", stageRequirement: 1, pricePoints: 400, source: "shop", gender: "unisex", description: "Celemek putih bergambar hati supaya makan tetap rapi." },
+  { id: "neck_whistle", name: "Peluit Kuning Wasit", slot: "neck", stageRequirement: 1, pricePoints: 400, source: "shop", gender: "unisex", description: "Peluit kuning bertali merah, siap memulai permainan." },
+  { id: "neck_rainbow_beads", name: "Kalung Manik Pelangi", slot: "neck", stageRequirement: 1, pricePoints: 400, source: "shop", gender: "unisex", description: "Untaian manik warna-warni buatan tangan." },
+  { id: "head_frog_hat", name: "Topi Katak Hijau", slot: "head", stageRequirement: 2, pricePoints: 900, source: "shop", gender: "unisex", description: "Topi hijau bermata besar dan tersenyum seperti katak." },
+  { id: "head_sunflower_clip", name: "Jepit Bunga Matahari", slot: "head", stageRequirement: 2, pricePoints: 900, source: "shop", gender: "unisex", description: "Bunga matahari besar terselip di sisi kepala." },
+  { id: "head_bear_ears", name: "Bando Telinga Beruang", slot: "head", stageRequirement: 2, pricePoints: 900, source: "shop", gender: "unisex", description: "Bando cokelat dengan dua telinga beruang bulat." },
+  { id: "head_mushroom_cap", name: "Topi Jamur Merah", slot: "head", stageRequirement: 2, pricePoints: 900, source: "shop", gender: "unisex", description: "Topi jamur merah berbintik putih dari hutan dongeng." },
+  { id: "face_swim_goggles", name: "Kacamata Renang Biru", slot: "face", stageRequirement: 2, pricePoints: 600, source: "shop", gender: "unisex", description: "Kacamata renang biru terang, siap menyelam." },
+  { id: "face_rainbow_paint", name: "Lukisan Pelangi Pipi", slot: "face", stageRequirement: 2, pricePoints: 600, source: "shop", gender: "unisex", description: "Pelangi kecil dan bintang dilukis di pipi." },
+  { id: "face_nose_bandage", name: "Plester Hidung Jagoan", slot: "face", stageRequirement: 2, pricePoints: 600, source: "shop", gender: "unisex", description: "Plester kecil di hidung, tanda habis berpetualang." },
+  { id: "neck_polka_bow", name: "Pita Leher Polkadot", slot: "neck", stageRequirement: 2, pricePoints: 800, source: "shop", gender: "unisex", description: "Pita merah muda berbintik putih di leher." },
+  { id: "neck_key_necklace", name: "Kalung Kunci Celengan", slot: "neck", stageRequirement: 2, pricePoints: 800, source: "shop", gender: "unisex", description: "Kunci emas penjaga celengan, tergantung di rantai." },
+  { id: "neck_cookie_charm", name: "Kalung Kue Kering", slot: "neck", stageRequirement: 2, pricePoints: 800, source: "shop", gender: "unisex", description: "Kue kering bertabur cokelat yang sudah digigit sedikit." },
+  { id: "head_pirate_hat", name: "Topi Kapten Bajak Laut", slot: "head", stageRequirement: 3, pricePoints: 1500, source: "shop", gender: "unisex", description: "Topi biru tua bergaris emas dengan lambang tengkorak imut." },
+  { id: "face_medic_mask", name: "Masker Sehat Mint", slot: "face", stageRequirement: 3, pricePoints: 1000, source: "shop", gender: "unisex", description: "Masker hijau mint berhias hati kecil." },
+  { id: "neck_scout_scarf", name: "Hasduk Pramuka", slot: "neck", stageRequirement: 3, pricePoints: 1400, source: "shop", gender: "unisex", description: "Hasduk merah putih dengan cincin kayu." },
+  { id: "head_detective_hat", name: "Topi Detektif Cokelat", slot: "head", stageRequirement: 4, pricePoints: 2400, source: "shop", gender: "unisex", description: "Topi fedora cokelat untuk memecahkan misteri uang jajan." },
+  { id: "face_aviator_goggles", name: "Kacamata Penerbang", slot: "face", stageRequirement: 4, pricePoints: 1700, source: "shop", gender: "unisex", description: "Kacamata penerbang berbingkai kulit dan lensa bundar." },
+  { id: "neck_lanyard_card", name: "Kartu Nama Gantung", slot: "neck", stageRequirement: 4, pricePoints: 2200, source: "shop", gender: "unisex", description: "Kartu pengenal bertali biru seperti petugas sungguhan." },
+  { id: "head_caping", name: "Caping Petani", slot: "head", stageRequirement: 5, pricePoints: 3600, source: "shop", gender: "unisex", description: "Caping anyaman bambu yang lebar dan teduh." },
+  { id: "face_3d_glasses", name: "Kacamata Tiga Dimensi", slot: "face", stageRequirement: 5, pricePoints: 2500, source: "shop", gender: "unisex", description: "Kacamata bioskop berlensa merah dan biru." },
+  { id: "neck_shell_necklace", name: "Kalung Kerang Pantai", slot: "neck", stageRequirement: 5, pricePoints: 3200, source: "shop", gender: "unisex", description: "Kerang merah muda dan dua kerang kecil pada tali kulit." },
+  { id: "head_viking_helmet", name: "Helm Viking Bertanduk", slot: "head", stageRequirement: 6, pricePoints: 5500, source: "shop", gender: "unisex", description: "Helm baja berpita emas dengan dua tanduk gading." },
+  { id: "face_ski_goggles", name: "Kacamata Ski Senja", slot: "face", stageRequirement: 6, pricePoints: 3800, source: "shop", gender: "unisex", description: "Kacamata ski lebar berlensa ungu dan jingga." },
+  { id: "neck_feather_boa", name: "Selendang Bulu Pesta", slot: "neck", stageRequirement: 6, pricePoints: 5000, source: "shop", gender: "unisex", description: "Selendang bulu ungu dan merah muda yang mengembang." },
+  { id: "head_pilot_cap", name: "Topi Pilot Kulit", slot: "head", stageRequirement: 7, pricePoints: 8500, source: "shop", gender: "unisex", description: "Topi kulit penerbang dengan kacamata terpasang di atasnya." },
+  { id: "face_cyber_visor", name: "Visor Neon Masa Depan", slot: "face", stageRequirement: 7, pricePoints: 6000, source: "shop", gender: "unisex", description: "Visor gelap dengan garis neon yang berkedip." },
+  { id: "neck_ruby_choker", name: "Kalung Rubi Merah", slot: "neck", stageRequirement: 7, pricePoints: 7600, source: "shop", gender: "unisex", description: "Pita hitam berhias batu rubi merah yang berkilau." },
+  { id: "head_halo_gold", name: "Lingkaran Cahaya Emas", slot: "head", stageRequirement: 8, pricePoints: 14000, source: "shop", gender: "unisex", description: "Cincin emas melayang di atas kepala dengan kilau lembut." },
+  { id: "face_gold_glasses", name: "Kacamata Emas Bangsawan", slot: "face", stageRequirement: 8, pricePoints: 9800, source: "shop", gender: "unisex", description: "Kacamata bundar berbingkai emas tipis." },
+  { id: "neck_emerald_collar", name: "Kerah Emas Zamrud", slot: "neck", stageRequirement: 8, pricePoints: 12600, source: "shop", gender: "unisex", description: "Kerah emas lebar bertatah tiga zamrud." },
+];
+
+/** Fase saat semua Latar terbuka (V6.1): telur dan bayi belum punya latar, semuanya terbuka di Fase 3. */
+export const BACKGROUND_UNLOCK_STAGE: GrowthStage = 3;
+
+/** Seluruh katalog: 48 item dasar + 96 tambahan + 32 aura/latar Butik (V5.1) + 38 item V6.1 = 214 item. */
 export const ACCESSORY_CATALOG: readonly AccessoryItem[] = [
   ...ACCESSORY_CORE.map((a): AccessoryItem => ({ ...a, gender: CORE_GENDER[a.id] ?? "unisex" })),
   ...ACCESSORY_EXTRA,
   // Versi 5.1: 16 aura + 16 latar tambahan, semuanya dapat dibeli di Butik.
   ...EXTRA_COSMETIC_SPECS.map((e): AccessoryItem => ({ ...e, source: "shop", gender: "unisex" })),
-];
+  ...ACCESSORY_PLUS,
+].map((a): AccessoryItem => (a.slot === "background" ? { ...a, stageRequirement: BACKGROUND_UNLOCK_STAGE } : a));
 
 export type AccessoryId = (typeof ACCESSORY_CATALOG)[number]["id"];
 
@@ -559,6 +608,13 @@ const O2 = { ...O, strokeWidth: 2 } as const;
 /** Style wajib untuk motion.g yang berotasi/berskala: kotak transform = bbox elemen. */
 const fb = (originX = 0.5, originY = 0.5) =>
   ({ transformBox: "fill-box", originX, originY }) as const;
+
+/**
+ * Titik putar/skala eksplisit di koordinat lokal (artboard). Tidak bergeser saat isi grup ikut bergerak,
+ * jadi dipakai untuk napas badan, anggukan kepala, dan ayunan aksesori.
+ */
+const vb = (x: number, y: number) =>
+  ({ transformBox: "view-box", originX: `${x}px`, originY: `${y}px` }) as const;
 
 const loop = (duration: number, extra: Transition = {}): Transition =>
   ({ duration, repeat: Infinity, ease: "easeInOut", ...extra }) as Transition;
@@ -817,10 +873,11 @@ function earSpec(mood: PetMood, side: "l" | "r", amp: number): MotionSpec {
       return { animate: { rotate: [s * 16, s * 19, s * 16] }, transition: loop(0.11) };
     default:
       return {
-        animate: { rotate: [0, s * 10, 0, 0] },
+        animate: { rotate: [0, s * 11, -s * 3.5, s * 1.5, 0, 0] },
         transition: {
-          duration: 0.5,
-          times: [0, 0.35, 0.7, 1],
+          duration: 0.8,
+          times: [0, 0.2, 0.44, 0.66, 0.84, 1],
+          ease: "easeOut",
           repeat: Infinity,
           repeatDelay: side === "l" ? 2.4 : 3.4,
         },
@@ -862,8 +919,8 @@ function EarWrap({
 }
 
 const TAIL_RIG: Record<PetMood, MotionSpec> = {
-  happy: { animate: { rotate: [-6, 10, -6] }, transition: loop(2.6) },
-  proud: { animate: { rotate: [-14, 16, -14] }, transition: loop(0.45) },
+  happy: { animate: { rotate: [-6, 10, 4, 11, -6] }, transition: loop(3, { times: [0, 0.34, 0.5, 0.66, 1] }) },
+  proud: { animate: { rotate: [-14, 17, -10, 16, -14] }, transition: loop(0.7, { times: [0, 0.28, 0.5, 0.74, 1] }) },
   worried: { animate: { rotate: [20, 25, 20] }, transition: loop(0.4) },
   shocked_boros: { animate: { rotate: [-12, -7, -12] }, transition: loop(0.25) },
   shivering_cold: { animate: { rotate: [26, 31, 26] }, transition: loop(0.1) },
@@ -900,12 +957,14 @@ function Feet({ fill, cx = 170, y = 346, rx = 22 }: { fill: string; cx?: number;
     <g>
       <ellipse cx={cx} cy={y} rx={rx} ry={12} fill={fill} {...O} strokeWidth={3} />
       <ellipse cx={400 - cx} cy={y} rx={rx} ry={12} fill={fill} {...O} strokeWidth={3} />
-      <path
-        d={`M${cx - 6} ${y + 3} V${y + 8} M${cx + 4} ${y + 3} V${y + 8} M${400 - cx - 4} ${y + 3} V${y + 8} M${400 - cx + 6} ${y + 3} V${y + 8}`}
-        fill="none"
-        {...O25}
-        opacity={0.5}
-      />
+      {[cx, 400 - cx].map((fx) => (
+        <g key={fx} fill="#FFB5C2">
+          <ellipse cx={fx} cy={y + 3.4} rx={rx * 0.3} ry={3.8} />
+          <circle cx={fx - rx * 0.36} cy={y - 3} r={2.3} />
+          <circle cx={fx} cy={y - 4.6} r={2.3} />
+          <circle cx={fx + rx * 0.36} cy={y - 3} r={2.3} />
+        </g>
+      ))}
     </g>
   );
 }
@@ -976,13 +1035,16 @@ function Blink({ children, delay = 0 }: { children: ReactNode; delay?: number })
   return (
     <motion.g
       style={fb()}
-      animate={{ scaleY: [1, 1, 0.1, 1] }}
-      transition={{ duration: 4, times: [0, 0.93, 0.965, 1], repeat: Infinity, ease: "easeInOut", delay }}
+      animate={{ scaleY: [1, 1, 0.1, 1, 1, 0.1, 1] }}
+      transition={{ duration: 5.4, times: [0, 0.56, 0.585, 0.61, 0.935, 0.962, 1], repeat: Infinity, ease: "easeInOut", delay }}
     >
       {children}
     </motion.g>
   );
 }
+
+/** Pantulan hangat di bagian bawah bola mata (membuat mata tampak berkaca-kaca). */
+const EYE_GLOW = "#A8683F";
 
 function EyeShape({ style, cx, cy, side, iris }: { style: EyeStyle; cx: number; cy: number; side: "l" | "r"; iris?: string }) {
   const o = side === "l" ? -1 : 1;
@@ -1000,17 +1062,19 @@ function EyeShape({ style, cx, cy, side, iris }: { style: EyeStyle; cx: number; 
       return (
         <g>
           <ellipse cx={cx} cy={cy} rx={9.6} ry={11.8} fill={INK} transform={`rotate(${o * -10} ${cx} ${cy})`} style={SVG_ATTR_ORIGIN} />
-          <circle cx={cx + 3.2} cy={cy - 4.4} r={3.8} fill={C.cream} />
-          <circle cx={cx - 3} cy={cy + 4.6} r={1.8} fill={C.cream} />
+          <path d={`M${cx - 6.6} ${cy + 3.4} Q${cx} ${cy + 13.6} ${cx + 6.6} ${cy + 3.4} Q${cx} ${cy + 8} ${cx - 6.6} ${cy + 3.4}Z`} fill={iris ?? EYE_GLOW} />
+          <circle cx={cx + 3.4} cy={cy - 4.6} r={4.3} fill={C.cream} />
+          <circle cx={cx - 3.2} cy={cy + 4.4} r={2} fill={C.cream} />
           <path d={`M${cx + o * 9} ${cy - 8} L${cx + o * 16} ${cy - 13}`} fill="none" stroke={INK} strokeWidth={3.2} strokeLinecap="round" />
         </g>
       );
     case "mask":
       return (
         <g>
-          <ellipse cx={cx} cy={cy} rx={9} ry={10.5} fill={INK} />
-          <circle cx={cx + 3} cy={cy - 4.2} r={4.2} fill={C.cream} />
-          <circle cx={cx - 3.2} cy={cy + 4.4} r={2} fill={C.cream} />
+          <ellipse cx={cx} cy={cy} rx={10} ry={11.8} fill={INK} />
+          <path d={`M${cx - 7} ${cy + 3} Q${cx} ${cy + 13} ${cx + 7} ${cy + 3} Q${cx} ${cy + 7.6} ${cx - 7} ${cy + 3}Z`} fill={iris ?? EYE_GLOW} />
+          <circle cx={cx + 3.2} cy={cy - 4.6} r={4.5} fill={C.cream} />
+          <circle cx={cx - 3.4} cy={cy + 4.4} r={2.1} fill={C.cream} />
         </g>
       );
     case "star":
@@ -1035,23 +1099,28 @@ function EyeShape({ style, cx, cy, side, iris }: { style: EyeStyle; cx: number; 
           <circle cx={cx + 4.4} cy={cy - 5.4} r={4.4} fill={C.cream} />
           <circle cx={cx - 4.6} cy={cy + 5.4} r={2.3} fill={C.cream} />
           <polygon points={starPoints(cx - 5, cy - 5, 2.8, 1.2)} fill={C.cream} opacity={0.9} />
+          <path d={`M${cx + o * 10} ${cy - 9.6} q${o * 5.4} -2.6 ${o * 7.4} -7.4`} fill="none" stroke={INK} strokeWidth={2.8} strokeLinecap="round" />
         </g>
       );
     }
     case "bead":
       return (
         <g>
-          <circle cx={cx} cy={cy} r={7.4} fill={INK} />
-          <circle cx={cx + 2.4} cy={cy - 2.6} r={2.6} fill={C.cream} />
-          <circle cx={cx - 2} cy={cy + 2.6} r={1} fill={C.cream} />
+          <ellipse cx={cx} cy={cy} rx={8.8} ry={9.8} fill={INK} />
+          <path d={`M${cx - 6} ${cy + 2.6} Q${cx} ${cy + 11} ${cx + 6} ${cy + 2.6} Q${cx} ${cy + 6.4} ${cx - 6} ${cy + 2.6}Z`} fill={iris ?? EYE_GLOW} />
+          <circle cx={cx + 2.8} cy={cy - 3.4} r={3.5} fill={C.cream} />
+          <circle cx={cx - 2.8} cy={cy + 3.4} r={1.6} fill={C.cream} />
         </g>
       );
     default:
       return (
         <g>
-          <ellipse cx={cx} cy={cy} rx={10} ry={12.5} fill={INK} />
-          <circle cx={cx + 3.5} cy={cy - 5} r={4.2} fill={C.cream} />
-          <circle cx={cx - 3.5} cy={cy + 5} r={2} fill={C.cream} />
+          <ellipse cx={cx} cy={cy} rx={11.4} ry={13.8} fill={INK} />
+          <path d={`M${cx - 8.2} ${cy + 3.6} Q${cx} ${cy + 15.6} ${cx + 8.2} ${cy + 3.6} Q${cx} ${cy + 9} ${cx - 8.2} ${cy + 3.6}Z`} fill={iris ?? EYE_GLOW} />
+          <circle cx={cx + 3.9} cy={cy - 5.6} r={5} fill={C.cream} />
+          <circle cx={cx - 4.2} cy={cy + 4.8} r={2.3} fill={C.cream} />
+          <circle cx={cx + 5.4} cy={cy + 6} r={1.1} fill={C.cream} opacity={0.85} />
+          <path d={`M${cx + o * 9.4} ${cy - 9} q${o * 5.2} -2.6 ${o * 7.2} -7.2`} fill="none" stroke={INK} strokeWidth={2.8} strokeLinecap="round" />
         </g>
       );
   }
@@ -1295,7 +1364,11 @@ function Mouth({ spec, mood, uid }: { spec: FaceSpec; mood: PetMood; uid: string
       return calm ? (
         <path d={`M${cx - 15} ${y - 1} Q${cx} ${y + 10} ${cx + 15} ${y - 1}`} fill="none" {...O} strokeWidth={3} />
       ) : (
-        <path d={`M${cx - 18} ${y - 1} Q${cx - 9} ${y + 11} ${cx} ${y - 1} Q${cx + 9} ${y + 11} ${cx + 18} ${y - 1}`} fill="none" {...O} strokeWidth={3} />
+        <g>
+          <path d={`M${cx - 5.4} ${y + 3.4} V${y + 7.4} Q${cx} ${y + 14.6} ${cx + 5.4} ${y + 7.4} V${y + 3.4}Z`} fill="#FF8FA3" {...O25} />
+          <path d={`M${cx} ${y + 6.4} V${y + 9.4}`} fill="none" stroke="#E0607C" strokeWidth={1.8} strokeLinecap="round" />
+          <path d={`M${cx - 15} ${y - 2} Q${cx - 7.5} ${y + 9.5} ${cx} ${y - 1} Q${cx + 7.5} ${y + 9.5} ${cx + 15} ${y - 2}`} fill="none" {...O} strokeWidth={3} />
+        </g>
       );
   }
 }
@@ -1316,15 +1389,17 @@ function Cheeks({ spec, mood, stage }: { spec: FaceSpec; mood: PetMood; stage: G
   return (
     <g fill={mood === "shivering_cold" ? C.skySoft : cheekColor}>
       {[200 - cheekDX, 200 + cheekDX].map((x) => (
-        <motion.ellipse
-          key={x}
-          cx={x}
-          cy={cheekY}
-          rx={rx}
-          ry={ry}
-          animate={{ opacity: [o * 0.8, o, o * 0.8] }}
-          transition={loop(2)}
-        />
+        <motion.g key={x} animate={{ opacity: [o * 0.8, o, o * 0.8] }} transition={loop(2)}>
+          <ellipse cx={x} cy={cheekY} rx={rx + 1.5} ry={ry + 1} />
+          <path
+            d={`M${x - 7} ${cheekY + 3.5} l3.4 -7 M${x - 1.2} ${cheekY + 3.5} l3.4 -7 M${x + 4.6} ${cheekY + 3.5} l3.4 -7`}
+            fill="none"
+            stroke={mood === "shivering_cold" ? C.sky : C.peachDark}
+            strokeWidth={2}
+            strokeLinecap="round"
+            opacity={0.55}
+          />
+        </motion.g>
       ))}
     </g>
   );
@@ -9335,9 +9410,12 @@ const DISPLAY_FONT = 'var(--font-fredoka, "Fredoka"), "Nunito", ui-rounded, syst
  * ═════════════════════════════════════════════════════════════ */
 
 const MOOD_MOTION: Record<PetMood, MotionSpec> = {
-  happy: { animate: { y: [0, -3, 0] }, transition: loop(2.8) },
-  proud: { animate: { y: [0, -7, 0] }, transition: loop(0.55) },
-  worried: { animate: { y: [0, 2, 0], x: [0, -1, 0] }, transition: loop(1.6) },
+  happy: { animate: { y: [0, -3, 0], scaleX: [1, 0.987, 1], scaleY: [1, 1.017, 1] }, transition: loop(2.8) },
+  proud: {
+    animate: { y: [0, -9, 0, 0], scaleX: [1.035, 0.972, 1.045, 1.035], scaleY: [0.957, 1.046, 0.945, 0.957] },
+    transition: loop(0.66, { times: [0, 0.46, 0.9, 1] }),
+  },
+  worried: { animate: { y: [0, 2, 0], x: [0, -1, 0], scaleY: [1, 0.986, 1] }, transition: loop(1.6) },
   shocked_boros: { animate: { x: [-2, 2, -2], y: [0, -1, 0] }, transition: loop(0.2) },
   shivering_cold: { animate: { x: [-1.8, 1.8, -1.8], y: [0, 0.8, 0] }, transition: loop(0.09) },
 };
@@ -9345,9 +9423,57 @@ const MOOD_MOTION: Record<PetMood, MotionSpec> = {
 function PetMotion({ mood, children }: { mood: PetMood; children: ReactNode }) {
   const spec = MOOD_MOTION[mood];
   return (
-    <motion.g animate={spec.animate} transition={spec.transition}>
+    <motion.g style={vb(200, GROUND)} animate={spec.animate} transition={spec.transition}>
       {children}
     </motion.g>
+  );
+}
+
+/** Proporsi chibi: kepala (beserta wajah, topi, rambut) diperbesar sedikit dari titik dagu. */
+const HEAD_ZOOM = 1.07;
+const headZoom = (face: FaceSpec): string =>
+  `translate(${face.chin[0]} ${face.chin[1]}) scale(${HEAD_ZOOM}) translate(${-face.chin[0]} ${-face.chin[1]})`;
+
+/** Kepala menyusul gerak badan dengan sedikit telat (secondary motion). */
+const HEAD_FOLLOW: Partial<Record<PetMood, MotionSpec>> = {
+  happy: { animate: { rotate: [-1.2, 1.2, -1.2], y: [0.6, -0.8, 0.6] }, transition: loop(5.6, { delay: 0.35 }) },
+  proud: { animate: { rotate: [-2, 2, -2] }, transition: loop(1.32, { delay: 0.1 }) },
+  worried: { animate: { rotate: [-1.6, -0.4, -1.6] }, transition: loop(3.2) },
+};
+
+/** Ayunan aksesori yang menumpang di badan: topi memantul, kalung/syal berayun, benda genggam bergoyang. */
+const HAT_BOUNCE: MotionSpec = {
+  animate: { y: [0, -2.2, 0.8, 0], rotate: [0, -1.1, 0.7, 0] },
+  transition: loop(2.8, { times: [0, 0.45, 0.8, 1], delay: 0.22 }),
+};
+const NECK_SWAY: MotionSpec = { animate: { rotate: [-2.2, 2.2, -2.2] }, transition: loop(3.4, { delay: 0.3 }) };
+const HELD_SWAY: MotionSpec = { animate: { rotate: [-3, 3.5, -3] }, transition: loop(3.1) };
+
+/** Hati yang melayang saat pet disentuh (sekali jalan). */
+function PokeHearts() {
+  const hearts = [
+    { x: 128, y: 168, s: 0.9, col: C.peach, d: 0.12, dx: -14 },
+    { x: 204, y: 118, s: 1.15, col: "#FF6F8A", d: 0, dx: 4 },
+    { x: 276, y: 160, s: 0.8, col: C.peachSoft, d: 0.22, dx: 16 },
+  ];
+  return (
+    <g pointerEvents="none">
+      {hearts.map((h) => (
+        <g key={h.x} transform={`translate(${h.x} ${h.y})`} style={SVG_ATTR_ORIGIN}>
+          <motion.g
+            style={vb(0, 0)}
+            initial={{ y: 0, x: 0, opacity: 0, scale: 0.3 }}
+            animate={{ y: [0, -34, -70], x: [0, h.dx * 0.6, h.dx], opacity: [0, 1, 0], scale: [0.3, 1.2, 1] }}
+            transition={{ duration: 1.1, delay: h.d, ease: "easeOut" }}
+          >
+            <g transform={`scale(${h.s})`} style={SVG_ATTR_ORIGIN}>
+              <path d="M0 11 C-17 -1 -12 -16 -4 -15 Q0 -14 0 -9 Q0 -14 4 -15 C12 -16 17 -1 0 11Z" fill={h.col} {...O25} />
+              <path d="M-9 -6 Q-8 -11 -4 -11" fill="none" stroke={C.cream} strokeWidth={2.6} strokeLinecap="round" opacity={0.9} />
+            </g>
+          </motion.g>
+        </g>
+      ))}
+    </g>
   );
 }
 
@@ -9673,10 +9799,729 @@ function AdultShine({ face }: { face: FaceSpec }) {
 }
 
 /* ═════════════════════════════════════════════════════════════
+ *  KOSMETIK V6.1 (38 item): 14 topi & kepala, 12 wajah, 12 leher.
+ *  Fase 1 dan 2 mendapat paling banyak (masing-masing 4 kepala, 3 wajah, 3 leher); fase 3..8 satu per slot.
+ *  Kontrak koordinat sama dengan HeadArt / FaceArt / NeckArt di atas.
+ * ═════════════════════════════════════════════════════════════ */
+
+const NW_RAINBOW = [C.peach, C.honey, C.matcha, C.sky, C.taro] as const;
+
+/* ───────────────────────── KEPALA ───────────────────────── */
+
+function NwPartyHat() {
+  // Kerucut: tepi kiri (-34,4) → puncak (4,-74), tepi kanan (38,4) → puncak.
+  const L = (t: number) => `${f2(-34 + 38 * t)} ${f2(4 - 78 * t)}`;
+  const R = (t: number) => `${f2(38 - 34 * t)} ${f2(4 - 78 * t)}`;
+  const band = (a: number, b: number) => `M${L(a)} L${R(a)} L${R(b)} L${L(b)}Z`;
+  return (
+    <g>
+      <path d="M-34 4 L4 -74 L38 4 Q2 14 -34 4Z" fill={C.sky} {...O} />
+      <path d={`${band(0.26, 0.42)} ${band(0.58, 0.72)}`} fill={C.honey} />
+      <path d="M-34 4 L4 -74 L38 4 Q2 14 -34 4Z" fill="none" {...O} />
+      <path d="M-33 5 Q2 15 37 5" fill="none" stroke={INK} strokeWidth={12} strokeLinecap="round" />
+      <path d="M-33 5 Q2 15 37 5" fill="none" stroke={C.cream} strokeWidth={7} strokeLinecap="round" />
+      <motion.g style={fb(0.5, 1)} animate={{ rotate: [-10, 10, -10] }} transition={loop(1.6)}>
+        <circle cx={4} cy={-78} r={10} fill={C.peach} {...O3} />
+        <circle cx={1} cy={-81} r={3} fill={C.cream} opacity={0.9} />
+      </motion.g>
+      <Hl d="M-14 -22 L-2 -48" w={3.4} o={0.6} />
+    </g>
+  );
+}
+
+function NwSprout() {
+  return (
+    <g>
+      <Duo d="M0 8 Q-3 -12 2 -28" inner={C.matchaDark} ow={8} iw={4} />
+      <motion.g style={fb(0.5, 1)} animate={{ rotate: [-7, 7, -7] }} transition={loop(2.4)}>
+        <path d="M2 -28 Q-36 -30 -42 -60 Q-8 -64 2 -28Z" fill={C.matcha} {...O} />
+        <path d="M2 -28 Q32 -26 44 -52 Q14 -62 2 -28Z" fill={C.matchaSoft} {...O} />
+        <path d="M-4 -34 Q-20 -42 -32 -54 M7 -33 Q22 -40 34 -48" fill="none" stroke={C.matchaDark} strokeWidth={2.4} strokeLinecap="round" />
+        <Hl d="M-30 -52 Q-22 -56 -14 -52" w={2.6} o={0.7} />
+      </motion.g>
+      <Sparkle x={30} y={-70} size={6} color={C.honeySoft} delay={0.4} />
+    </g>
+  );
+}
+
+function NwBigBow() {
+  return (
+    <motion.g style={fb(0.5, 0.5)} animate={{ scaleX: [1, 1.06, 1], scaleY: [1, 0.96, 1] }} transition={loop(1.8)}>
+      <path d="M0 -14 Q-42 -54 -58 -24 Q-60 8 0 -6Z" fill={FNX.red} {...O} />
+      <path d="M0 -14 Q42 -54 58 -24 Q60 8 0 -6Z" fill={FNX.red} {...O} />
+      <path d="M-46 -8 Q-30 -6 -14 -12 M46 -8 Q30 -6 14 -12" fill="none" stroke={FNX.redDark} strokeWidth={3} strokeLinecap="round" />
+      <ellipse cx={0} cy={-11} rx={11} ry={13} fill={FNX.redDark} {...O} />
+      <Hl d="M-46 -30 Q-34 -40 -22 -32" w={3.4} o={0.75} />
+      <Hl d="M22 -34 Q32 -40 42 -32" w={3} o={0.6} />
+    </motion.g>
+  );
+}
+
+function NwPropellerCap() {
+  return (
+    <g>
+      <path d="M-50 6 Q-52 -44 0 -44 Q52 -44 50 6 Q0 16 -50 6Z" fill={C.honey} {...O} />
+      <path d="M-17 -41 Q0 -46 17 -41 Q23 -14 18 11 Q0 14 -18 11 Q-23 -14 -17 -41Z" fill={C.sky} />
+      <path d="M-17 -41 Q-23 -14 -18 11 M17 -41 Q23 -14 18 11" fill="none" stroke={INK} strokeWidth={3} strokeLinecap="round" />
+      <path d="M-50 6 Q-52 -44 0 -44 Q52 -44 50 6 Q0 16 -50 6Z" fill="none" {...O} />
+      <path d="M-34 9 Q0 30 34 9 Q0 16 -34 9Z" fill={C.peach} {...O3} />
+      <path d="M0 -44 V-58" stroke={INK} strokeWidth={5} strokeLinecap="round" />
+      <motion.g style={fb(0.5, 0.5)} animate={{ rotate: 360 }} transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}>
+        <ellipse cx={-17} cy={-60} rx={17} ry={6.5} fill={C.peach} {...O25} />
+        <ellipse cx={17} cy={-60} rx={17} ry={6.5} fill={C.matcha} {...O25} />
+      </motion.g>
+      <circle cx={0} cy={-60} r={5.4} fill={C.honeyDark} {...O25} />
+      <Hl d="M-38 -14 Q-36 -30 -24 -36" w={3.4} o={0.7} />
+    </g>
+  );
+}
+
+function NwFrogHat() {
+  return (
+    <g>
+      {[-1, 1].map((s) => (
+        <circle key={s} cx={s * 28} cy={-42} r={16} fill={C.matcha} {...O} />
+      ))}
+      <path d="M-54 6 Q-58 -44 0 -44 Q58 -44 54 6 Q0 16 -54 6Z" fill={C.matcha} {...O} />
+      <path d="M-30 4 Q0 12 30 4 Q20 -12 0 -12 Q-20 -12 -30 4Z" fill={C.matchaSoft} opacity={0.7} />
+      {[-1, 1].map((s) => (
+        <g key={`e${s}`}>
+          <circle cx={s * 28} cy={-44} r={9} fill={C.cream} {...O25} />
+          <circle cx={s * 28} cy={-43} r={4.6} fill={INK} />
+          <circle cx={s * 28 - 1.6} cy={-45} r={1.6} fill={C.cream} />
+          <ellipse cx={s * 34} cy={-10} rx={7} ry={4.4} fill={C.peachSoft} opacity={0.85} />
+        </g>
+      ))}
+      <path d="M-15 -14 Q0 -2 15 -14" fill="none" stroke={INK} strokeWidth={3} strokeLinecap="round" />
+      <Hl d="M-44 -8 Q-44 -22 -36 -30" w={3.2} o={0.6} />
+    </g>
+  );
+}
+
+function NwSunflowerClip() {
+  const petals = Array.from({ length: 12 }, (_, i) => {
+    const a = (Math.PI * 2 * i) / 12;
+    return [-42 + Math.cos(a) * 17, -8 + Math.sin(a) * 17] as const;
+  });
+  return (
+    <g>
+      <path d="M-24 2 Q-10 -6 2 4 Q-12 12 -24 2Z" fill={C.matcha} {...O25} />
+      <motion.g style={fb(0.5, 0.5)} animate={{ rotate: [-8, 8, -8] }} transition={loop(2.8)}>
+        {petals.map(([x, y]) => (
+          <circle key={`o${f2(x)}${f2(y)}`} cx={f2(x)} cy={f2(y)} r={8.4} fill={C.honey} {...O25} />
+        ))}
+        {petals.map(([x, y]) => (
+          <circle key={`i${f2(x)}${f2(y)}`} cx={f2(x)} cy={f2(y)} r={6.4} fill={C.honey} />
+        ))}
+        <circle cx={-42} cy={-8} r={12} fill={FNX.brown} {...O25} />
+        <circle cx={-45} cy={-11} r={2} fill={FNX.brownLight} />
+        <circle cx={-38} cy={-6} r={2} fill={FNX.brownLight} />
+        <circle cx={-44} cy={-3} r={1.8} fill={FNX.brownLight} />
+      </motion.g>
+    </g>
+  );
+}
+
+function NwBearEars() {
+  return (
+    <g>
+      {[-1, 1].map((s) => (
+        <g key={s}>
+          <circle cx={s * 42} cy={-24} r={19} fill={FNX.brown} {...O} />
+          <circle cx={s * 42} cy={-22} r={10} fill={FNX.pinkSoft} />
+        </g>
+      ))}
+      <Duo d="M-64 14 Q0 -30 64 14" inner={FNX.brownLight} ow={12} iw={7} />
+      <Hl d="M-40 -6 Q-20 -14 0 -15" w={2.6} o={0.6} />
+    </g>
+  );
+}
+
+function NwMushroomCap() {
+  return (
+    <g>
+      <path d="M-62 4 Q-64 -54 0 -58 Q64 -54 62 4 Q0 18 -62 4Z" fill={FNX.red} {...O} />
+      <circle cx={-30} cy={-24} r={10} fill={C.cream} />
+      <circle cx={8} cy={-38} r={11} fill={C.cream} />
+      <circle cx={36} cy={-14} r={8} fill={C.cream} />
+      <circle cx={-6} cy={-8} r={6} fill={C.cream} />
+      <path d="M-58 6 Q0 20 58 6" fill="none" stroke={C.cream} strokeWidth={5} strokeLinecap="round" opacity={0.75} />
+      <path d="M-62 4 Q-64 -54 0 -58 Q64 -54 62 4 Q0 18 -62 4Z" fill="none" {...O} />
+      <Hl d="M-50 -14 Q-48 -34 -32 -44" w={3.4} o={0.55} />
+    </g>
+  );
+}
+
+function NwPirateHat() {
+  return (
+    <g>
+      <path d="M-68 6 Q-62 -30 -30 -34 Q0 -66 30 -34 Q62 -30 68 6 Q0 -14 -68 6Z" fill={FNX.navy} {...O} />
+      <path d="M-62 2 Q0 -18 62 2" fill="none" stroke={C.honey} strokeWidth={4} strokeLinecap="round" />
+      <path d="M-13 -20 L13 -40 M13 -20 L-13 -40" stroke={INK} strokeWidth={7} strokeLinecap="round" />
+      <path d="M-13 -20 L13 -40 M13 -20 L-13 -40" stroke={C.cream} strokeWidth={3.6} strokeLinecap="round" />
+      <circle cx={0} cy={-32} r={10} fill={C.cream} {...O25} />
+      <circle cx={-3.6} cy={-33} r={2.4} fill={INK} />
+      <circle cx={3.6} cy={-33} r={2.4} fill={INK} />
+      <path d="M-3 -26 H3" stroke={INK} strokeWidth={2} strokeLinecap="round" />
+      <Hl d="M-46 -20 Q-38 -28 -28 -29" w={3} o={0.4} />
+    </g>
+  );
+}
+
+function NwDetectiveHat() {
+  return (
+    <g>
+      <path d="M-44 2 Q-48 -50 0 -52 Q48 -50 44 2 Q0 -8 -44 2Z" fill={FNX.brown} {...O} />
+      <path d="M-45 -10 Q0 -20 45 -10 L44 2 Q0 -8 -44 2Z" fill={FNX.brownDark} />
+      <path d="M-44 2 Q-48 -50 0 -52 Q48 -50 44 2 Q0 -8 -44 2Z" fill="none" {...O} />
+      <path d="M-68 6 Q0 -12 68 6 Q0 24 -68 6Z" fill={FNX.brownLight} {...O} />
+      <path d="M-50 9 Q0 20 50 9" fill="none" stroke={FNX.brown} strokeWidth={2.4} strokeLinecap="round" opacity={0.7} />
+      <path d="M28 -14 l8 -3 l2 8 l-8 3Z" fill={C.honey} {...O2} />
+      <Hl d="M-32 -24 Q-30 -38 -18 -44" w={3.2} o={0.5} />
+    </g>
+  );
+}
+
+function NwCaping() {
+  return (
+    <g>
+      <path d="M-80 8 L0 -54 L80 8 Q0 26 -80 8Z" fill={C.cardboardLight} {...O} />
+      <path d="M0 -54 L-44 15 M0 -54 L-15 18 M0 -54 L15 18 M0 -54 L44 15" stroke={C.cardboardDark} strokeWidth={2} strokeLinecap="round" opacity={0.75} />
+      <path d="M-38 -24 Q0 -16 38 -24 M-60 -7 Q0 6 60 -7" fill="none" stroke={C.cardboardDark} strokeWidth={2.2} strokeLinecap="round" opacity={0.75} />
+      <path d="M-80 8 L0 -54 L80 8 Q0 26 -80 8Z" fill="none" {...O} />
+      <circle cx={0} cy={-54} r={4.6} fill={C.woodDark} {...O2} />
+      <Hl d="M-44 -12 L-20 -32" w={3.2} o={0.6} />
+    </g>
+  );
+}
+
+function NwVikingHelmet() {
+  return (
+    <g>
+      {[-1, 1].map((s) => (
+        <g key={s}>
+          <path d={`M${s * 44} -12 Q${s * 80} -18 ${s * 74} -62 Q${s * 56} -40 ${s * 36} -34Z`} fill={C.cream} {...O} />
+          <path d={`M${s * 62} -30 Q${s * 70} -42 ${s * 72} -54`} fill="none" stroke={FNX.shellDark} strokeWidth={3} strokeLinecap="round" />
+        </g>
+      ))}
+      <path d="M-50 6 Q-54 -48 0 -50 Q54 -48 50 6 Q0 14 -50 6Z" fill={C.steel} {...O} />
+      <path d="M-7 -49 Q0 -51 7 -49 L7 4 Q0 6 -7 4Z" fill={C.steelDark} {...O25} />
+      <path d="M-50 6 Q0 14 50 6 L50 -5 Q0 3 -50 -5Z" fill={C.honey} {...O25} />
+      {[-34, -17, 17, 34].map((x) => (
+        <circle key={x} cx={x} cy={2 - Math.abs(x) * 0.06} r={2.6} fill={C.honeyDark} />
+      ))}
+      <Hl d="M-38 -16 Q-36 -32 -22 -40" w={3.4} o={0.75} />
+    </g>
+  );
+}
+
+function NwPilotCap() {
+  return (
+    <g>
+      <path d="M-60 16 Q-64 -46 0 -48 Q64 -46 60 16 Q54 2 40 0 Q0 -10 -40 0 Q-54 2 -60 16Z" fill={FNX.leather} {...O} />
+      <path d="M-40 0 Q0 -10 40 0" fill="none" stroke={FNX.leatherDark} strokeWidth={2.6} strokeLinecap="round" strokeDasharray="4 5" />
+      <Duo d="M-56 -18 Q0 -32 56 -18" inner={FNX.navy} ow={9} iw={5} />
+      {[-1, 1].map((s) => (
+        <g key={s}>
+          <rect x={s * 20 - 16} y={-36} width={32} height={22} rx={10} fill={C.skySoft} {...O} />
+          <rect x={s * 20 - 16} y={-36} width={32} height={22} rx={10} fill="none" stroke={C.honey} strokeWidth={3} />
+          <Hl d={`M${s * 20 - 9} -24 L${s * 20 - 3} -31`} w={2.6} o={0.9} />
+        </g>
+      ))}
+      <rect x={-5} y={-29} width={10} height={7} rx={3} fill={C.honey} {...O2} />
+      <Hl d="M-48 -6 Q-50 -22 -42 -32" w={3} o={0.4} />
+    </g>
+  );
+}
+
+function NwHaloGold() {
+  return (
+    <motion.g animate={{ y: [0, -5, 0] }} transition={loop(2.2)}>
+      <ellipse cx={0} cy={-34} rx={42} ry={12} fill="none" stroke={INK} strokeWidth={12} />
+      <ellipse cx={0} cy={-34} rx={42} ry={12} fill="none" stroke={C.honey} strokeWidth={7} />
+      <path d="M-36 -40 Q0 -50 36 -40" fill="none" stroke={C.honeySoft} strokeWidth={2.6} strokeLinecap="round" />
+      <Sparkle x={-48} y={-52} size={7} color={C.honeySoft} delay={0.1} />
+      <Sparkle x={50} y={-48} size={6} color={C.cream} delay={0.8} />
+      <Sparkle x={4} y={-62} size={5} color={C.honey} delay={1.3} />
+    </motion.g>
+  );
+}
+
+/* ───────────────────────── WAJAH ───────────────────────── */
+
+function NwStarSticker({ half }: FaceArtProps) {
+  const x = half + 18;
+  return (
+    <g>
+      <motion.g style={fb()} animate={{ rotate: [-8, 8, -8] }} transition={loop(2.2)}>
+        <polygon points={starPoints(-x, 22, 13, 6)} fill={C.honey} {...O25} />
+        <polygon points={starPoints(-x, 22, 6, 2.8)} fill={C.honeySoft} />
+      </motion.g>
+      <polygon points={starPoints(x + 2, 26, 7, 3.2)} fill={C.sky} {...O2} />
+      <polygon points={starPoints(x - 10, 14, 4.6, 2.1)} fill={C.peach} {...O2} />
+    </g>
+  );
+}
+
+function NwClownNose({ noseDY }: FaceArtProps) {
+  return (
+    <motion.g style={fb()} animate={{ scale: [1, 1.1, 1] }} transition={loop(1.4)}>
+      <circle cx={0} cy={noseDY - 2} r={12} fill={FNX.red} {...O3} />
+      <circle cx={-4} cy={noseDY - 6} r={3.4} fill={C.cream} opacity={0.9} />
+      <path d={`M3 ${f2(noseDY + 5)} q4 -1 6 -5`} fill="none" stroke={FNX.redDark} strokeWidth={2.4} strokeLinecap="round" />
+    </motion.g>
+  );
+}
+
+function NwHeartCheeks({ half }: FaceArtProps) {
+  const x = half + 18;
+  return (
+    <g>
+      {[-1, 1].map((s) => (
+        <motion.g key={s} style={fb()} animate={{ scale: [1, 1.16, 1] }} transition={loop(1.3, { delay: s > 0 ? 0.3 : 0 })}>
+          <path d={fnxHeart(s * x, 23, 10)} fill={FNX.pinkHot} {...O25} />
+          <path d={`M${f2(s * x - 5)} 19 q1 -3 4 -3.4`} fill="none" stroke={C.cream} strokeWidth={2.2} strokeLinecap="round" />
+        </motion.g>
+      ))}
+    </g>
+  );
+}
+
+function NwSwimGoggles({ half }: FaceArtProps) {
+  return (
+    <g>
+      <Duo d={`M${-half - 20} -3 L${-half - 40} -8 M${half + 20} -3 L${half + 40} -8`} inner={FNX.navy} ow={9} iw={5} />
+      <Duo d={`M${-half + 19} -2 Q0 -8 ${half - 19} -2`} inner={FNX.cyanDark} ow={7} iw={3.8} />
+      {[-1, 1].map((s) => (
+        <g key={s}>
+          <ellipse cx={s * half} cy={0} rx={21} ry={17} fill={FNX.cyan} fillOpacity={0.4} />
+          <ellipse cx={s * half} cy={0} rx={21} ry={17} fill="none" stroke={INK} strokeWidth={8} />
+          <ellipse cx={s * half} cy={0} rx={21} ry={17} fill="none" stroke={FNX.cyanDark} strokeWidth={4.4} />
+          <Hl d={`M${s * half - 11} -4 L${s * half - 5} -10`} w={3} o={0.85} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function NwRainbowPaint({ half }: FaceArtProps) {
+  const x = half + 18;
+  return (
+    <g fill="none" strokeLinecap="round">
+      {[C.peach, C.honey, C.matcha, C.sky].map((c, i) => {
+        const r = 15 - i * 3.6;
+        return <path key={c} d={`M${f2(-x - r)} 30 A${f2(r)} ${f2(r)} 0 0 1 ${f2(-x + r)} 30`} stroke={c} strokeWidth={3.6} />;
+      })}
+      <circle cx={-x - 14} cy={31} r={4.4} fill={C.cream} {...O2} />
+      <circle cx={-x + 14} cy={31} r={4.4} fill={C.cream} {...O2} />
+      <polygon points={starPoints(x, 22, 8, 3.6)} fill={C.honey} {...O2} />
+    </g>
+  );
+}
+
+function NwNoseBandage({ noseDY }: FaceArtProps) {
+  const y = noseDY - 12;
+  return (
+    <g>
+      <rect x={-17} y={y} width={34} height={12} rx={6} fill={C.cardboardLight} {...O25} />
+      <rect x={-6} y={y + 1.6} width={12} height={8.8} rx={2.4} fill={C.cream} />
+      <circle cx={-11.5} cy={y + 6} r={1.2} fill={C.cardboardDark} />
+      <circle cx={11.5} cy={y + 6} r={1.2} fill={C.cardboardDark} />
+    </g>
+  );
+}
+
+function NwMedicMask({ half, noseDY, mouthDY }: FaceArtProps) {
+  const n = noseDY - 8;
+  const m = mouthDY + 12;
+  return (
+    <g>
+      <Duo d={`M-34 ${f2(n + 3)} Q${-half - 20} ${f2(n - 8)} ${-half - 34} -4 M34 ${f2(n + 3)} Q${half + 20} ${f2(n - 8)} ${half + 34} -4`} inner={FNX.white} ow={6} iw={2.6} />
+      <path d={`M-34 ${f2(n)} Q0 ${f2(n - 9)} 34 ${f2(n)} L30 ${f2(m)} Q0 ${f2(m + 12)} -30 ${f2(m)}Z`} fill={FNX.mint} {...O} />
+      <path d={`M-31 ${f2(n + 9)} Q0 ${f2(n + 1)} 31 ${f2(n + 9)} M-30 ${f2(n + 18)} Q0 ${f2(n + 11)} 30 ${f2(n + 18)}`} fill="none" stroke={FNX.mintDark} strokeWidth={2.2} strokeLinecap="round" />
+      <path d={fnxHeart(18, n + 22, 4.6)} fill={FNX.pinkHot} />
+    </g>
+  );
+}
+
+function NwAviatorGoggles({ half }: FaceArtProps) {
+  return (
+    <g>
+      <Duo d={`M${-half - 20} -2 L${-half - 40} -8 M${half + 20} -2 L${half + 40} -8`} inner={FNX.leather} ow={10} iw={6} />
+      <rect x={-half + 14} y={-7} width={half * 2 - 28} height={11} rx={5} fill={FNX.leather} {...O25} />
+      {[-1, 1].map((s) => (
+        <g key={s}>
+          <circle cx={s * half} cy={0} r={21} fill={FNX.leather} {...O} />
+          <circle cx={s * half} cy={0} r={15} fill={C.skySoft} {...O25} />
+          <circle cx={s * half} cy={0} r={15} fill="none" stroke={C.honey} strokeWidth={2.4} />
+          <Hl d={`M${s * half - 8} -3 L${s * half - 2} -9`} w={3} o={0.95} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Nw3dGlasses({ half }: FaceArtProps) {
+  return (
+    <g>
+      <Duo d={`M${-half - 21} -8 L${-half - 36} -11 M${half + 21} -8 L${half + 36} -11`} inner={FNX.white} ow={8} iw={4.4} />
+      <rect x={-half - 22} y={-18} width={half * 2 + 44} height={34} rx={8} fill={FNX.white} {...O} />
+      <rect x={-half - 15} y={-12} width={30} height={22} rx={4} fill={FNX.red} {...O2} />
+      <rect x={half - 15} y={-12} width={30} height={22} rx={4} fill={FNX.cyan} {...O2} />
+      <Hl d={`M${-half - 9} -2 L${-half - 3} -8`} w={2.6} o={0.8} />
+      <Hl d={`M${half - 9} -2 L${half - 3} -8`} w={2.6} o={0.8} />
+    </g>
+  );
+}
+
+function NwSkiGoggles({ half }: FaceArtProps) {
+  const w = half + 26;
+  return (
+    <g>
+      <Duo d={`M${-w + 2} -2 L${-w - 14} -6 M${w - 2} -2 L${w + 14} -6`} inner={C.peach} ow={12} iw={7} />
+      <rect x={-w} y={-20} width={w * 2} height={40} rx={19} fill={FNX.white} {...O} />
+      <rect x={-w + 6} y={-14} width={w * 2 - 12} height={28} rx={13} fill={C.taro} {...O25} />
+      <path d={`M${-w + 12} 8 Q0 -2 ${w - 12} 8 L${w - 14} 11 Q0 16 ${-w + 14} 11Z`} fill={C.peach} opacity={0.75} />
+      <Hl d={`M${-w + 18} -4 L${-w + 28} -10`} w={3.4} o={0.9} />
+      <Hl d={`M${-w + 30} -3 L${-w + 36} -7`} w={2.6} o={0.7} />
+    </g>
+  );
+}
+
+function NwCyberVisor({ half }: FaceArtProps) {
+  const w = half + 28;
+  const d = `M${-w} -9 Q0 -18 ${w} -9 L${w - 5} 8 Q0 1 ${-w + 5} 8Z`;
+  return (
+    <g>
+      <path d={d} fill={FNX.navy} {...O} />
+      <motion.path d={`M${-w + 8} -3 Q0 -11 ${w - 8} -3`} fill="none" stroke={FNX.cyan} strokeWidth={5} strokeLinecap="round" animate={{ opacity: [0.45, 1, 0.45] }} transition={loop(1.6)} />
+      <circle cx={-w + 2} cy={-1} r={5} fill={FNX.cyanDark} {...O2} />
+      <circle cx={w - 2} cy={-1} r={5} fill={FNX.cyanDark} {...O2} />
+      <Sparkle x={w - 16} y={-18} size={5} color={FNX.cyan} delay={0.5} />
+    </g>
+  );
+}
+
+function NwGoldGlasses({ half }: FaceArtProps) {
+  return (
+    <g>
+      <Duo d={`M${-half + 18} -3 Q0 -10 ${half - 18} -3`} inner={C.honey} ow={6} iw={3} />
+      <Duo d={`M${-half - 19} -4 L${-half - 36} -8 M${half + 19} -4 L${half + 36} -8`} inner={C.honey} ow={6} iw={3} />
+      {[-1, 1].map((s) => (
+        <g key={s}>
+          <circle cx={s * half} cy={0} r={19} fill={C.honeySoft} fillOpacity={0.2} />
+          <circle cx={s * half} cy={0} r={19} fill="none" stroke={INK} strokeWidth={6.4} />
+          <circle cx={s * half} cy={0} r={19} fill="none" stroke={C.honey} strokeWidth={3.4} />
+          <Hl d={`M${s * half - 10} -4 L${s * half - 4} -10`} w={2.6} o={0.9} />
+        </g>
+      ))}
+      <Sparkle x={half + 22} y={-20} size={6} color={C.honeySoft} delay={0.2} />
+      <Sparkle x={-half - 22} y={16} size={5} color={C.cream} delay={1} />
+    </g>
+  );
+}
+
+/* ───────────────────────── LEHER ───────────────────────── */
+
+function NwBabyBib() {
+  return (
+    <g>
+      <path d="M-46 -4 Q0 12 46 -4 L44 5 Q0 21 -44 5Z" fill={C.skySoft} {...O3} />
+      <path d="M-30 4 Q-36 42 0 54 Q36 42 30 4 Q0 16 -30 4Z" fill={FNX.white} {...O} />
+      <path d="M-25 12 Q-29 38 0 47 Q29 38 25 12" fill="none" stroke={C.sky} strokeWidth={2.4} strokeLinecap="round" strokeDasharray="3 5" />
+      <path d={fnxHeart(0, 30, 9)} fill={C.peach} {...O2} />
+    </g>
+  );
+}
+
+function NwWhistle() {
+  return (
+    <g>
+      <Duo d="M-42 -4 Q-10 30 -2 34 M42 -4 Q14 26 4 32" inner={FNX.red} ow={6} iw={3} />
+      <motion.g style={fb(0.5, 0)} animate={{ rotate: [-7, 7, -7] }} transition={loop(2)}>
+        <rect x={0} y={32} width={24} height={11} rx={3} fill={C.honey} {...O25} />
+        <circle cx={-4} cy={43} r={12} fill={C.honey} {...O25} />
+        <circle cx={-4} cy={43} r={4.6} fill={C.honeyDark} />
+        <rect x={6} y={34.6} width={9} height={4} rx={1.6} fill={INK} />
+        <Hl d="M-11 38 q2 -4 6 -4.6" w={2.4} o={0.9} />
+      </motion.g>
+    </g>
+  );
+}
+
+function NwRainbowBeads() {
+  const beads = Array.from({ length: 11 }, (_, i) => {
+    const t = i / 10;
+    return [46 * (2 * t - 1), -2 * (1 - t) * (1 - t) + 84 * t * (1 - t) - 2 * t * t] as const;
+  });
+  return (
+    <g>
+      <path d="M-46 -2 Q0 40 46 -2" fill="none" stroke={INK} strokeWidth={2.4} />
+      {beads.map(([x, y], i) => (
+        <g key={i}>
+          <circle cx={f2(x)} cy={f2(y)} r={i === 5 ? 8 : 5.8} fill={NW_RAINBOW[i % NW_RAINBOW.length]} {...O2} />
+          <circle cx={f2(x - 1.6)} cy={f2(y - 1.8)} r={1.5} fill={C.cream} opacity={0.9} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function NwPolkaBow() {
+  return (
+    <g>
+      <path d="M-46 -3 Q0 12 46 -3 L44 6 Q0 21 -44 6Z" fill={FNX.pink} {...O3} />
+      <motion.g style={fb(0.5, 0.5)} animate={{ rotate: [-3, 3, -3] }} transition={loop(2.4)}>
+        <path d="M0 16 Q-30 -6 -36 16 Q-34 36 0 22Z" fill={FNX.pinkHot} {...O} />
+        <path d="M0 16 Q30 -6 36 16 Q34 36 0 22Z" fill={FNX.pinkHot} {...O} />
+        {[
+          [-24, 12],
+          [-16, 22],
+          [-27, 23],
+          [24, 12],
+          [16, 22],
+          [27, 23],
+        ].map(([x, y]) => (
+          <circle key={`${x}${y}`} cx={x} cy={y} r={2.6} fill={C.cream} />
+        ))}
+      </motion.g>
+      <ellipse cx={0} cy={19} rx={7} ry={8.4} fill={FNX.pink} {...O3} />
+    </g>
+  );
+}
+
+function NwKeyNecklace() {
+  return (
+    <g>
+      <Duo d="M-44 -4 Q0 46 44 -4" inner={C.steel} ow={4.6} iw={2} />
+      <motion.g style={fb(0.5, 0)} animate={{ rotate: [-8, 8, -8] }} transition={loop(2.2)}>
+        <circle cx={0} cy={30} r={9} fill={C.honey} {...O25} />
+        <circle cx={0} cy={30} r={3.4} fill={C.cream} {...O2} />
+        <path d="M-2.6 38 H2.6 V58 H-2.6Z" fill={C.honey} {...O25} />
+        <path d="M2.6 46 H9 V50 H2.6 M2.6 53 H7 V57 H2.6" fill={C.honey} {...O2} />
+      </motion.g>
+      <Sparkle x={18} y={30} size={5} color={C.honeySoft} delay={0.3} />
+    </g>
+  );
+}
+
+function NwCookieCharm() {
+  return (
+    <g>
+      <Duo d="M-44 -4 Q0 40 44 -4" inner={FNX.leather} ow={5} iw={2.4} />
+      <motion.g style={fb(0.5, 0)} animate={{ rotate: [-6, 6, -6] }} transition={loop(2.6)}>
+        <path d="M0 22 A15 15 0 1 0 15 37 A7 7 0 0 1 8 30 A7 7 0 0 1 0 22Z" fill={C.cardboard} {...O25} />
+        <circle cx={-6} cy={34} r={2.6} fill={FNX.brownDark} />
+        <circle cx={2} cy={44} r={2.6} fill={FNX.brownDark} />
+        <circle cx={-7} cy={44} r={2} fill={FNX.brownDark} />
+        <circle cx={5} cy={36} r={2} fill={FNX.brownDark} />
+        <Hl d="M-11 31 q2 -4 6 -5" w={2.2} o={0.7} />
+      </motion.g>
+    </g>
+  );
+}
+
+function NwScoutScarf() {
+  return (
+    <g>
+      <path d="M-36 8 L0 58 L36 8 Q0 20 -36 8Z" fill={FNX.red} {...O} />
+      <path d="M-18 33 L0 58 L18 33 Q0 40 -18 33Z" fill={FNX.white} />
+      <path d="M-36 8 L0 58 L36 8 Q0 20 -36 8Z" fill="none" {...O} />
+      <path d="M-56 -6 Q0 10 56 -6 L52 8 Q0 24 -52 8Z" fill={FNX.red} {...O} />
+      <path d="M-54 2 Q0 18 54 2 L52 8 Q0 24 -52 8Z" fill={FNX.white} />
+      <path d="M-56 -6 Q0 10 56 -6 L52 8 Q0 24 -52 8Z" fill="none" {...O} />
+      <rect x={-7} y={8} width={14} height={12} rx={4} fill={C.wood} {...O25} />
+      <Hl d="M-46 -2 Q-26 5 -12 6" w={3} o={0.5} />
+    </g>
+  );
+}
+
+function NwLanyardCard() {
+  return (
+    <g>
+      <Duo d="M-38 -4 L0 28 L38 -4" inner={C.sky} ow={8} iw={4.4} />
+      <motion.g style={fb(0.5, 0)} animate={{ rotate: [-5, 5, -5] }} transition={loop(2.4)}>
+        <rect x={-4} y={24} width={8} height={7} rx={2} fill={C.steel} {...O2} />
+        <rect x={-15} y={30} width={30} height={30} rx={5} fill={FNX.white} {...O25} />
+        <rect x={-15} y={30} width={30} height={8} rx={4} fill={C.sky} />
+        <circle cx={-6} cy={46} r={4.6} fill={C.peachSoft} {...O2} />
+        <path d="M2 43 H10 M2 48 H9 M-10 55 H10" stroke={C.steelDark} strokeWidth={2} strokeLinecap="round" />
+        <rect x={-15} y={30} width={30} height={30} rx={5} fill="none" {...O25} />
+      </motion.g>
+    </g>
+  );
+}
+
+function NwShellNecklace() {
+  return (
+    <g>
+      <Duo d="M-46 -4 Q0 44 46 -4" inner={FNX.leather} ow={5} iw={2.4} />
+      {[-24, 24].map((x) => (
+        <g key={x}>
+          <circle cx={x} cy={21} r={6} fill={FNX.shell} {...O2} />
+          <path d={`M${x - 3} 21 q3 -4 6 0`} fill="none" stroke={FNX.shellDark} strokeWidth={1.8} strokeLinecap="round" />
+        </g>
+      ))}
+      <path d="M0 48 L-15 32 Q-14 20 0 20 Q14 20 15 32Z" fill={FNX.pinkSoft} {...O25} />
+      <path d="M0 47 L-9 26 M0 47 L-3 22 M0 47 L3 22 M0 47 L9 26" stroke={FNX.pink} strokeWidth={2} strokeLinecap="round" />
+      <circle cx={0} cy={49} r={3} fill={FNX.shell} {...O2} />
+      <Sparkle x={18} y={40} size={5} color={C.cream} delay={0.6} />
+    </g>
+  );
+}
+
+function NwFeatherBoa() {
+  const puffs = Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8;
+    return [52 * (2 * t - 1), -4 * (1 - t) * (1 - t) + 60 * t * (1 - t) - 4 * t * t, 12 + (i % 2) * 2] as const;
+  });
+  return (
+    <motion.g style={fb(0.5, 0)} animate={{ scaleY: [1, 1.05, 1] }} transition={loop(2)}>
+      {puffs.map(([x, y, r]) => (
+        <circle key={`o${f2(x)}`} cx={f2(x)} cy={f2(y)} r={r} fill={INK} stroke={INK} strokeWidth={6} />
+      ))}
+      {puffs.map(([x, y, r], i) => (
+        <circle key={`i${f2(x)}`} cx={f2(x)} cy={f2(y)} r={r} fill={i % 2 ? FNX.pinkSoft : C.taroSoft} />
+      ))}
+      {puffs.map(([x, y]) => (
+        <path key={`h${f2(x)}`} d={`M${f2(x - 5)} ${f2(y - 3)} q3 -5 8 -4`} fill="none" stroke={C.cream} strokeWidth={2.2} strokeLinecap="round" opacity={0.85} />
+      ))}
+    </motion.g>
+  );
+}
+
+function NwRubyChoker() {
+  return (
+    <g>
+      <path d="M-48 -3 Q0 13 48 -3 L46 8 Q0 24 -46 8Z" fill={INK} {...O3} />
+      <path d="M-44 2 Q0 17 44 2" fill="none" stroke={C.honey} strokeWidth={2.2} strokeLinecap="round" strokeDasharray="2 5" />
+      <path d="M0 14 L13 26 L0 44 L-13 26Z" fill={FNX.red} {...O25} />
+      <path d="M0 14 L5 26 L0 44 L-5 26Z" fill={FNX.redDark} opacity={0.55} />
+      <path d="M-13 26 H13" stroke={INK} strokeWidth={1.6} />
+      <Hl d="M-6 22 L-2 18" w={2.2} o={0.9} />
+      <Sparkle x={18} y={22} size={6} color={C.cream} delay={0.2} />
+    </g>
+  );
+}
+
+function NwEmeraldCollar() {
+  return (
+    <g>
+      <path d="M-54 -6 Q0 12 54 -6 L46 22 Q0 44 -46 22Z" fill={C.honey} {...O} />
+      <path d="M-50 0 Q0 17 50 0" fill="none" stroke={C.honeySoft} strokeWidth={3} strokeLinecap="round" />
+      <path d="M-44 20 Q0 40 44 20" fill="none" stroke={C.honeyDark} strokeWidth={2.4} strokeLinecap="round" />
+      {[
+        [-28, 12, 6],
+        [0, 20, 9],
+        [28, 12, 6],
+      ].map(([x, y, r]) => (
+        <g key={x}>
+          <path d={`M${x} ${y - r} L${x + r} ${y} L${x} ${y + r} L${x - r} ${y}Z`} fill={OP_K.emerald} {...O2} />
+          <path d={`M${x} ${y - r} L${x + r * 0.4} ${y} L${x} ${y + r} L${x - r * 0.4} ${y}Z`} fill={OP_K.emeraldLight} opacity={0.7} />
+        </g>
+      ))}
+      <Sparkle x={14} y={8} size={5} color={C.cream} delay={0.4} />
+      <Sparkle x={-40} y={2} size={5} color={C.honeySoft} delay={1.1} />
+    </g>
+  );
+}
+
+const NW_HEAD_REG: Record<string, HeadArt> = {
+  head_party_hat: { Front: NwPartyHat },
+  head_sprout_leaf: { Front: NwSprout },
+  head_big_red_bow: { Front: NwBigBow },
+  head_propeller_cap: { Front: NwPropellerCap },
+  head_frog_hat: { Front: NwFrogHat },
+  head_sunflower_clip: { Front: NwSunflowerClip },
+  head_bear_ears: { Front: NwBearEars },
+  head_mushroom_cap: { Front: NwMushroomCap },
+  head_pirate_hat: { Front: NwPirateHat },
+  head_detective_hat: { Front: NwDetectiveHat },
+  head_caping: { Front: NwCaping },
+  head_viking_helmet: { Front: NwVikingHelmet },
+  head_pilot_cap: { Front: NwPilotCap },
+  head_halo_gold: { Front: NwHaloGold },
+};
+
+const NW_FACE_REG: Record<string, FaceArt> = {
+  face_star_sticker: NwStarSticker,
+  face_clown_nose: NwClownNose,
+  face_heart_cheeks: NwHeartCheeks,
+  face_swim_goggles: NwSwimGoggles,
+  face_rainbow_paint: NwRainbowPaint,
+  face_nose_bandage: NwNoseBandage,
+  face_medic_mask: NwMedicMask,
+  face_aviator_goggles: NwAviatorGoggles,
+  face_3d_glasses: Nw3dGlasses,
+  face_ski_goggles: NwSkiGoggles,
+  face_cyber_visor: NwCyberVisor,
+  face_gold_glasses: NwGoldGlasses,
+};
+
+const NW_NECK_REG: Record<string, NeckArt> = {
+  neck_baby_bib: NwBabyBib,
+  neck_whistle: NwWhistle,
+  neck_rainbow_beads: NwRainbowBeads,
+  neck_polka_bow: NwPolkaBow,
+  neck_key_necklace: NwKeyNecklace,
+  neck_cookie_charm: NwCookieCharm,
+  neck_scout_scarf: NwScoutScarf,
+  neck_lanyard_card: NwLanyardCard,
+  neck_shell_necklace: NwShellNecklace,
+  neck_feather_boa: NwFeatherBoa,
+  neck_ruby_choker: NwRubyChoker,
+  neck_emerald_collar: NwEmeraldCollar,
+};
+
+/** viewBox pratinjau (wajah: half = 35, noseDY = 16, mouthDY = 26). */
+const NW_BOX: Record<string, string> = {
+  head_party_hat: "-56 -96 116 120",
+  head_sprout_leaf: "-56 -84 112 100",
+  head_big_red_bow: "-68 -58 136 76",
+  head_propeller_cap: "-62 -76 124 112",
+  head_frog_hat: "-66 -68 132 92",
+  head_sunflower_clip: "-78 -42 92 66",
+  head_bear_ears: "-76 -52 152 78",
+  head_mushroom_cap: "-72 -68 144 96",
+  head_pirate_hat: "-78 -64 156 84",
+  head_detective_hat: "-78 -62 156 96",
+  head_caping: "-90 -66 180 102",
+  head_viking_helmet: "-88 -72 176 96",
+  head_pilot_cap: "-72 -58 144 84",
+  head_halo_gold: "-64 -78 128 70",
+  face_star_sticker: "-76 2 152 40",
+  face_clown_nose: "-22 -6 44 44",
+  face_heart_cheeks: "-72 4 144 38",
+  face_swim_goggles: "-84 -28 168 56",
+  face_rainbow_paint: "-78 4 152 40",
+  face_nose_bandage: "-26 -4 52 28",
+  face_medic_mask: "-78 -14 156 72",
+  face_aviator_goggles: "-84 -30 168 60",
+  face_3d_glasses: "-80 -28 160 54",
+  face_ski_goggles: "-84 -30 168 60",
+  face_cyber_visor: "-74 -30 148 48",
+  face_gold_glasses: "-80 -30 160 60",
+  neck_baby_bib: "-56 -14 112 78",
+  neck_whistle: "-52 -14 104 78",
+  neck_rainbow_beads: "-60 -14 120 66",
+  neck_polka_bow: "-56 -14 112 60",
+  neck_key_necklace: "-54 -14 108 82",
+  neck_cookie_charm: "-54 -14 108 76",
+  neck_scout_scarf: "-66 -16 132 84",
+  neck_lanyard_card: "-50 -14 100 84",
+  neck_shell_necklace: "-56 -14 112 76",
+  neck_feather_boa: "-74 -26 148 70",
+  neck_ruby_choker: "-58 -14 116 68",
+  neck_emerald_collar: "-64 -18 128 72",
+};
+
+/* ═════════════════════════════════════════════════════════════
  *  REGISTRI KOSMETIK (item dasar + item tambahan)
  * ═════════════════════════════════════════════════════════════ */
 
-const HEAD_REGISTRY: Readonly<Record<string, HeadArt>> = { ...HEAD_REG_A, ...HEAD_REG_B };
+const HEAD_REGISTRY: Readonly<Record<string, HeadArt>> = { ...HEAD_REG_A, ...HEAD_REG_B, ...NW_HEAD_REG };
+const FACE_REGISTRY: Readonly<Record<string, FaceArt>> = { ...FACE_REG, ...NW_FACE_REG };
+const NECK_REGISTRY: Readonly<Record<string, NeckArt>> = { ...NECK_REG, ...NW_NECK_REG };
 /**
  * Koreksi viewBox pratinjau hasil pengukuran bounding box (audit): item yang terpotong di tepi kotak
  * (kuncir dua, topi sinterklas, payung, buket, pedang busa, skuter, balon) dilebarkan; item wajah mungil
@@ -9696,9 +10541,9 @@ const PREVIEW_BOX_FIX: Record<string, string> = {
   face_lipstick_pink: "-17 5 41 40",
 };
 
-const HEAD_BOX_ALL: Readonly<Record<string, string>> = { ...HFN_BOX, ...HEAD_BOX_A, ...HEAD_BOX_B, ...PREVIEW_BOX_FIX };
-const FACE_BOX_ALL: Readonly<Record<string, string>> = { ...HFN_BOX, ...FACE_BOX_X, ...PREVIEW_BOX_FIX };
-const NECK_BOX_ALL: Readonly<Record<string, string>> = { ...HFN_BOX, ...NECK_BOX_X };
+const HEAD_BOX_ALL: Readonly<Record<string, string>> = { ...HFN_BOX, ...HEAD_BOX_A, ...HEAD_BOX_B, ...NW_BOX, ...PREVIEW_BOX_FIX };
+const FACE_BOX_ALL: Readonly<Record<string, string>> = { ...HFN_BOX, ...FACE_BOX_X, ...NW_BOX, ...PREVIEW_BOX_FIX };
+const NECK_BOX_ALL: Readonly<Record<string, string>> = { ...HFN_BOX, ...NECK_BOX_X, ...NW_BOX };
 const PROPS_ALL: Readonly<Record<string, PropSpec>> = { ...PROPS, ...PROPS_X };
 const PROP_BOX_ALL: Readonly<Record<string, string>> = { ...OP_PROP_BOX, ...PX_PROP_BOX, ...PREVIEW_BOX_FIX };
 
@@ -9783,9 +10628,17 @@ function headTransform(id: string, face: FaceSpec, egg: boolean): string {
 }
 
 function HeadLayer({ id, face, egg }: { id: string; face: FaceSpec; egg: boolean }) {
+  // Rambut, hijab, dan tudung menempel di kepala; hanya topi & hiasan lepas yang memantul.
+  const loose = !egg && !isHairAccessory(id) && id !== HIJAB_ID && id !== BUNNY_HOOD_ID;
   return (
     <g transform={headTransform(id, face, egg)} style={SVG_ATTR_ORIGIN}>
-      <HeadFront id={id} />
+      {loose ? (
+        <motion.g style={vb(0, 0)} animate={HAT_BOUNCE.animate} transition={HAT_BOUNCE.transition}>
+          <HeadFront id={id} />
+        </motion.g>
+      ) : (
+        <HeadFront id={id} />
+      )}
     </g>
   );
 }
@@ -9802,7 +10655,7 @@ function FaceLayer({ id, face }: { id: string; face: FaceSpec }) {
   const half = (face.eyeR[0] - face.eyeL[0]) / 2;
   const mid = (face.eyeR[0] + face.eyeL[0]) / 2;
   const y = (face.eyeL[1] + face.eyeR[1]) / 2;
-  const Extra = FACE_REG[id];
+  const Extra = FACE_REGISTRY[id];
   return (
     <g transform={`translate(${mid} ${y})`} style={SVG_ATTR_ORIGIN}>
       {Extra ? (
@@ -9814,15 +10667,27 @@ function FaceLayer({ id, face }: { id: string; face: FaceSpec }) {
   );
 }
 
+/** Item wajah pada telur (Fase 1): telur belum bermata, jadi item ditempel di cangkang dengan ukuran mungil. */
+function EggFaceLayer({ id }: { id: string }) {
+  const Extra = FACE_REGISTRY[id];
+  return (
+    <g transform="translate(200 262) scale(0.74)" style={SVG_ATTR_ORIGIN}>
+      {Extra ? <Extra half={30} noseDY={16} mouthDY={26} /> : <FaceItem id={id} half={30} />}
+    </g>
+  );
+}
+
 function NeckAny({ id }: { id: string }) {
-  const Extra = NECK_REG[id];
+  const Extra = NECK_REGISTRY[id];
   return Extra ? <Extra /> : <NeckItem id={id} />;
 }
 
 function NeckLayer({ id, face }: { id: string; face: FaceSpec }) {
   return (
     <g transform={`translate(200 ${face.neckY})`} style={SVG_ATTR_ORIGIN}>
-      <NeckAny id={id} />
+      <motion.g style={vb(0, 0)} animate={NECK_SWAY.animate} transition={NECK_SWAY.transition}>
+        <NeckAny id={id} />
+      </motion.g>
     </g>
   );
 }
@@ -9859,7 +10724,11 @@ function PetLower({
   return (
     <g>
       {outfitId && <OutfitBackAny id={outfitId} />}
-      {headId && <HeadBackLayer id={headId} face={art.face} />}
+      {headId && (
+        <g transform={headZoom(art.face)} style={SVG_ATTR_ORIGIN}>
+          <HeadBackLayer id={headId} face={art.face} />
+        </g>
+      )}
       {stage === 2 && <ShellBack />}
       <art.Tail mood={mood} />
       <art.Body />
@@ -9909,19 +10778,27 @@ function PetUpper({
     return (
       <motion.g style={fb(0.5, 1)} animate={EGG_WOBBLE.animate} transition={EGG_WOBBLE.transition}>
         <EggAnchor />
+        {faceId && <EggFaceLayer id={faceId} />}
+        {neckId && (
+          <g transform="translate(200 308) scale(0.66)" style={SVG_ATTR_ORIGIN}>
+            <NeckAny id={neckId} />
+          </g>
+        )}
         {headId && <HeadLayer id={headId} face={spec} egg />}
       </motion.g>
     );
   }
   const headStuff = (
-    <>
+    <g transform={headZoom(spec)} style={SVG_ATTR_ORIGIN}>
       <art.Head mood={mood} />
       <Face spec={spec} mood={mood} stage={stage} uid={uid} />
       {stage === 7 && !headId && <PrimeCrest at={spec.crest} />}
       {faceId && <FaceLayer id={faceId} face={spec} />}
       {headId && <HeadLayer id={headId} face={spec} egg={false} />}
       {art.FrontOfHat && <art.FrontOfHat />}
-    </>
+      {decorated && stage === 6 && <AdultShine face={spec} />}
+      {decorated && stage === 7 && <PrimeShine face={spec} />}
+    </g>
   );
   const pawFill = spec.pawColor;
   return (
@@ -9937,12 +10814,14 @@ function PetUpper({
           <rect x={40} y={100} width={320} height={spec.chin[1] - 100} fill="none" pointerEvents="none" />
           {headStuff}
         </motion.g>
+      ) : HEAD_FOLLOW[mood] ? (
+        <motion.g style={vb(spec.chin[0], spec.chin[1])} animate={HEAD_FOLLOW[mood]!.animate} transition={HEAD_FOLLOW[mood]!.transition}>
+          {headStuff}
+        </motion.g>
       ) : (
         <g>{headStuff}</g>
       )}
       {neckId && <NeckLayer id={neckId} face={spec} />}
-      {decorated && stage === 6 && <AdultShine face={spec} />}
-      {decorated && stage === 7 && <PrimeShine face={spec} />}
       {decorated && <MoodOverlay mood={mood} />}
     </g>
   );
@@ -10172,6 +11051,24 @@ export const CustomizablePetAvatar = memo(function CustomizablePetAvatar({
   const uid = useId().replace(/:/g, "");
   const reduce = useReducedMotion();
   const locked = isMysteryLocked;
+  // Disentuh / diarahkan kursor: pet memipih lalu melompat kecil dan menebar hati.
+  const pokeCtl = useAnimationControls();
+  const [poke, setPoke] = useState(0);
+  const pokeBusy = useRef(false);
+  const onPoke = () => {
+    if (locked || reduce || pokeBusy.current) return;
+    pokeBusy.current = true;
+    setPoke((k) => k + 1);
+    void pokeCtl.start({
+      scaleX: [1, 1.09, 0.95, 1.025, 1],
+      scaleY: [1, 0.89, 1.08, 0.98, 1],
+      y: [0, 3, -16, 0, 0],
+      transition: { duration: 0.72, times: [0, 0.16, 0.46, 0.8, 1], ease: "easeOut" },
+    });
+    window.setTimeout(() => {
+      pokeBusy.current = false;
+    }, 900);
+  };
   const effMood: PetMood = locked ? "happy" : mood;
   const eq = locked ? undefined : equippedAccessories;
 
@@ -10187,10 +11084,11 @@ export const CustomizablePetAvatar = memo(function CustomizablePetAvatar({
   const rawHeadId = pick("head");
   const headId = isEgg && isHairAccessory(rawHeadId) ? undefined : rawHeadId;
   const outfitId = isEgg ? undefined : pick("outfit");
-  const faceId = isEgg ? undefined : pick("face");
-  const neckId = isEgg ? undefined : pick("neck");
+  const faceId = pick("face");
+  const neckId = pick("neck");
   const auraId = pick("aura");
-  const bgId = pick("background");
+  // Latar baru terbuka di Fase 3: telur dan bayi tampil tanpa latar walau itemnya sudah dimiliki.
+  const bgId = stage >= BACKGROUND_UNLOCK_STAGE ? pick("background") : undefined;
   const propId = pick("prop");
   const propSpec: PropSpec | undefined = propId ? PROPS_ALL[propId] : undefined;
   const seat: SeatSpec = propSpec && propSpec.kind === "seat" ? propSpec : SEAT_NONE;
@@ -10211,14 +11109,17 @@ export const CustomizablePetAvatar = memo(function CustomizablePetAvatar({
     : `${name}, ${info.name}, fase ${stage} ${stageInfo.name}, suasana ${PET_MOOD_LABEL[effMood]}`;
 
   const lower = (
-    <PetMotion mood={effMood}>
-      <g transform={`translate(0 ${-lift})`} style={SVG_ATTR_ORIGIN}>
-        <PetLower art={art} stage={stage} mood={effMood} outfitId={outfitId} headId={headId} uid={uid} />
-      </g>
-    </PetMotion>
+    <motion.g style={vb(200, GROUND)} animate={pokeCtl}>
+      <PetMotion mood={effMood}>
+        <g transform={`translate(0 ${-lift})`} style={SVG_ATTR_ORIGIN}>
+          <PetLower art={art} stage={stage} mood={effMood} outfitId={outfitId} headId={headId} uid={uid} />
+        </g>
+      </PetMotion>
+    </motion.g>
   );
 
   const upper = (
+    <motion.g style={vb(200, GROUND)} animate={pokeCtl}>
     <PetMotion mood={effMood}>
       <g transform={`translate(0 ${-lift})`} style={SVG_ATTR_ORIGIN}>
         <PetUpper
@@ -10235,13 +11136,16 @@ export const CustomizablePetAvatar = memo(function CustomizablePetAvatar({
         {HeldItem && (
           <>
             <g transform="translate(250 318)" style={SVG_ATTR_ORIGIN}>
-              <HeldItem />
+              <motion.g style={vb(0, 0)} animate={HELD_SWAY.animate} transition={HELD_SWAY.transition}>
+                <HeldItem />
+              </motion.g>
             </g>
             <Paw cx={250} cy={323} rx={14} ry={12} fill={art.face.pawColor} />
           </>
         )}
       </g>
     </PetMotion>
+    </motion.g>
   );
 
   const placeCharacter = (children: ReactNode) => (
@@ -10260,6 +11164,10 @@ export const CustomizablePetAvatar = memo(function CustomizablePetAvatar({
           role="img"
           aria-label={ariaLabel}
           style={{ overflow: "visible" }}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") onPoke();
+          }}
+          onPointerDown={onPoke}
         >
           <title>{ariaLabel}</title>
           <desc>
@@ -10314,6 +11222,7 @@ export const CustomizablePetAvatar = memo(function CustomizablePetAvatar({
             </>
           )}
 
+          {poke > 0 && <PokeHearts key={poke} />}
           {showPlate && <Nameplate label={plateLabel} badge={plateBadge} />}
         </svg>
       </GrowthCtx.Provider>
@@ -10350,7 +11259,7 @@ function buildPreview({ item, uid }: { item: AccessoryItem; uid: string }): { bo
         ),
       };
     case "face": {
-      const Extra = FACE_REG[id];
+      const Extra = FACE_REGISTRY[id];
       return {
         box: FACE_BOX_ALL[id] ?? "-70 -40 140 80",
         node: Extra ? (

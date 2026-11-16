@@ -45,7 +45,7 @@ export function CashReconcileCard({ userId }: { userId: string }) {
           disabled={actual === ""}
           onClick={() => {
             const res = reconcile(userId, toInt(actual));
-            setMsg({ ok: res.success, text: res.message });
+            setMsg({ ok: res.success, text: res.success && res.difference ? `${res.message} Kalkulasi Otomatis sudah diperbarui.` : res.message });
             if (res.success) setActual("");
           }}
         >

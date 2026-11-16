@@ -1,6 +1,8 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/MoneyInput";
 import { ChipScroller } from "@/components/ui/ChipScroller";
+import { GlyphInline } from "@/components/illustrations/GlyphIcons";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Drawer } from "vaul";
 import Link from "next/link";
@@ -14,10 +16,12 @@ import { needsCoolingOff } from "@/lib/finance/habits";
 import { CoolingOffPanel, ReimbursableToggle, ShortBalancePanel, WalletPicker } from "@/components/user/SpendGuards";
 import { notify } from "@/lib/notify";
 import { pickViewedChild } from "@/lib/active-child";
+import { addDaysStr, diffDaysStr, localDateStr, longDateLabel, parseLocalDate } from "@/lib/dates";
+import { earliestBackdate, resolveRecordDate } from "@/lib/transaction-rules";
+import { MiniDatePicker } from "@/components/ui/MiniDatePicker";
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
-  parseSmartQuickSplit,
   validateItemizedCombo,
 } from "@/lib/spending-detective";
 import { CozyIcon, CategoryIcon } from "@/components/illustrations/CozyIcons";
@@ -39,6 +43,7 @@ const QUICK_PRICE_CHIPS = [2000, 5000, 10000, 15000, 25000];
 export function TransactionDrawer() {
   const {
     isTransactionDrawerOpen,
+    transactionDrawerDate,
     setTransactionDrawerOpen,
     activeProfileId,
     currentRole,
@@ -67,14 +72,39 @@ export function TransactionDrawer() {
   const [guardMsg, setGuardMsg] = useState<string | null>(null);
 
   const [txType, setTxType] = useState<"expense" | "income">("expense");
+  // Tanggal catatan (V5.7): boleh memilih tanggal lampau; catatan lampau tidak memberi poin/XP dan tidak mengubah streak/peta.
+  const todayStr = localDateStr();
+  const [txDate, setTxDate] = useState<string | null>(null); // null = hari ini (aman bila aplikasi terbuka lewat tengah malam)
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // Dibuka dari kalender Jurnal Kas: tanggal yang dipilih di sana langsung dipakai.
+  useEffect(() => {
+    if (!isTransactionDrawerOpen) return;
+    setTxDate(transactionDrawerDate && transactionDrawerDate < todayStr ? transactionDrawerDate : null);
+    setPickerOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTransactionDrawerOpen, transactionDrawerDate]);
+  const pickedDate = resolveRecordDate(txDate ?? undefined, todayStr);
+  const isBackdated = pickedDate.backdated;
+  const dateInCurrentCycle = !fin || (pickedDate.date >= fin.cycle.start && pickedDate.date <= fin.cycle.end);
+  const useWalletUi = !isBackdated || dateInCurrentCycle;
+  // Tampilan tanggal: lembar kalender besar + geser sehari + kalender bulanan.
+  const minDate = earliestBackdate(todayStr);
+  const dateObj = parseLocalDate(pickedDate.date);
+  const daysAgo = diffDaysStr(pickedDate.date, todayStr);
+  const dateRelative = daysAgo <= 0 ? "Hari ini" : daysAgo === 1 ? "Kemarin" : `${daysAgo} hari lalu`;
+  const stepDate = (delta: number) => {
+    const next = addDaysStr(pickedDate.date, delta);
+    if (next < minDate || next > todayStr) return;
+    soundEffects.tactileClick();
+    setTxDate(next >= todayStr ? null : next);
+    setGuard(null);
+    setGuardMsg(null);
+  };
   const [inputMode, setInputMode] = useState<"detailed" | "quick">("detailed");
   const [category, setCategory] = useState<string>(EXPENSE_CATEGORIES[0].name);
   const [customTitle, setCustomTitle] = useState<string>("");
   const [quickAmount, setQuickAmount] = useState<string>("");
   const [activeRowIdx, setActiveRowIdx] = useState<number>(0);
-
-  // Smart Quick-Split Bar
-  const [smartSplitInput, setSmartSplitInput] = useState<string>("");
 
   // Itemized rows (Default in Misi Rinci)
   const [items, setItems] = useState<
@@ -83,21 +113,6 @@ export function TransactionDrawer() {
     { item_name: "Nasi Goreng Spesial", quantity: 1, unit_price: 18000 },
     { item_name: "Es Teh Manis", quantity: 1, unit_price: 5000 },
   ]);
-
-  const handleApplySmartSplit = (rawText: string) => {
-    setSmartSplitInput(rawText);
-    const parsed = parseSmartQuickSplit(rawText);
-    if (parsed.length > 0) {
-      setItems(
-        parsed.map((p) => ({
-          item_name: p.item_name,
-          quantity: p.quantity,
-          unit_price: p.unit_price,
-        }))
-      );
-      soundEffects.comboStepNote(parsed.length);
-    }
-  };
 
   const itemizedTotal = useMemo(() => {
     return items.reduce(
@@ -214,9 +229,12 @@ export function TransactionDrawer() {
     const needOrWant =
       txType === "income" ? "income" : selectedExpCat?.group || "want";
 
-    if (txType === "expense" && isCashbookUser && fin && !noWallets) {
-      // 1) keinginan besar: tawarkan masa tunggu 48 jam
-      if (!skipCooling && needsCoolingOff({ type: "expense", need_or_want: needOrWant, amount: finalAmount })) {
+    // Dompet hanya dihitung untuk siklus berjalan. Catatan lampau di luar siklus ini tidak memotong dompet mana pun.
+    const useWallet = !isBackdated || dateInCurrentCycle;
+
+    if (txType === "expense" && isCashbookUser && fin && !noWallets && useWallet) {
+      // 1) keinginan besar: tawarkan masa tunggu 48 jam (tidak relevan untuk uang yang sudah terlanjur dipakai)
+      if (!isBackdated && !skipCooling && needsCoolingOff({ type: "expense", need_or_want: needOrWant, amount: finalAmount })) {
         setGuardMsg(null);
         setGuard("cooling");
         return;
@@ -247,9 +265,10 @@ export function TransactionDrawer() {
       need_or_want: needOrWant,
       title: finalTitle,
       total_amount: finalAmount,
+      ...(isBackdated ? { transaction_date: pickedDate.date } : {}),
       items:
         inputMode === "detailed" && txType === "expense" ? items : undefined,
-      ...(txType === "expense" && isCashbookUser && activeWalletId
+      ...(txType === "expense" && isCashbookUser && activeWalletId && useWallet
         ? {
             walletId: activeWalletId,
             ...(isReimbursable ? { isReimbursable: true } : {}),
@@ -261,7 +280,13 @@ export function TransactionDrawer() {
       notify.info("Menunggu konfirmasi Supervisor", "Saldo sudah naik, dan catatan masuk antrean konfirmasi.");
     }
 
-    if (result.isCombo) {
+    if (result.backdated) {
+      soundEffects.tactileClick();
+      notify.success(
+        "Catatan tanggal lampau tersimpan",
+        `Masuk ke buku kas ${longDateLabel(pickedDate.date)}. Tanpa poin, dan streak serta Peta Jalur tidak berubah.`
+      );
+    } else if (result.isCombo) {
       soundEffects.comboFanfare();
       fireCozyConfetti("combo");
     } else {
@@ -271,9 +296,9 @@ export function TransactionDrawer() {
 
     setCustomTitle("");
     setQuickAmount("");
-    setSmartSplitInput("");
     setIsReimbursable(false);
     setWalletTouched(false);
+    setTxDate(null);
     setTransactionDrawerOpen(false);
   };
 
@@ -287,8 +312,7 @@ export function TransactionDrawer() {
       resetGuards();
       setCustomTitle("");
       setQuickAmount("");
-      setSmartSplitInput("");
-      setTransactionDrawerOpen(false);
+        setTransactionDrawerOpen(false);
     } else notify.warn("Belum bisa ditunda", res.message);
   };
 
@@ -405,6 +429,90 @@ export function TransactionDrawer() {
                     </button>
                   </div>
 
+                  {/* 1b. Tanggal catatan (V5.7): isi catatan hari ini atau tanggal yang terlewat */}
+                  <div className="rounded-2xl bg-white border-2 border-[#E6DFD2] p-2 space-y-2">
+                    <div className="flex items-stretch gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Sehari sebelumnya"
+                        disabled={pickedDate.date <= minDate}
+                        onClick={() => stepDate(-1)}
+                        className="w-10 shrink-0 rounded-xl bg-[#F7F3EB] border-2 border-[#E6DFD2] border-b-[3px] border-b-[#D4C9B4] flex items-center justify-center cursor-pointer hover:bg-white active:border-b-2 active:translate-y-[1px] disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <GlyphInline name="chevron_left" className="w-4 h-4" />
+                      </button>
+                      <button
+                        id="tx-date"
+                        type="button"
+                        aria-expanded={pickerOpen}
+                        aria-label={`Tanggal catatan: ${longDateLabel(pickedDate.date)} (${dateRelative}). Ketuk untuk memilih tanggal lain`}
+                        onClick={() => {
+                          soundEffects.tactileClick();
+                          setPickerOpen((v) => !v);
+                        }}
+                        className={cn(
+                          "flex-1 min-w-0 flex items-center gap-3 p-1.5 pr-2.5 rounded-xl border-2 text-left cursor-pointer transition-colors",
+                          pickerOpen ? "bg-[#EEF8FF] border-[#38B6FF]" : "bg-[#FFFDF9] border-[#E6DFD2] hover:border-[#9AD2FF]"
+                        )}
+                      >
+                        {/* Lembar kalender */}
+                        <span className="shrink-0 w-[58px] rounded-xl border-2 border-[#3D352E] border-b-[4px] overflow-hidden text-center bg-white">
+                          <span className={cn("block py-0.5 text-[10px] font-display font-extrabold uppercase tracking-wider text-[#3D352E]", isBackdated ? "bg-[#89CAFF]" : "bg-[#8EE04A]")}>
+                            {dateObj.toLocaleDateString("id-ID", { month: "short" })}
+                          </span>
+                          <motion.span
+                            key={pickedDate.date}
+                            initial={{ y: -10, opacity: 0 }}
+                            animate={{ y: 0, opacity: 1 }}
+                            transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                            className="block py-1 font-display text-[26px] font-extrabold tabular-nums leading-none text-[#3D352E]"
+                          >
+                            {dateObj.getDate()}
+                          </motion.span>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[10px] font-display font-extrabold uppercase tracking-wider text-[#7A6E65]">Tanggal Catatan</span>
+                          <span className="block font-display text-[15px] sm:text-base font-extrabold text-[#3D352E] leading-tight break-words">
+                            {dateObj.toLocaleDateString("id-ID", { weekday: "long" })}, {dateObj.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
+                          </span>
+                          <span className={cn("mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-display font-extrabold", isBackdated ? "bg-[#E3F4FF] text-[#1B4F7A]" : "bg-[#EFFBE6] text-[#2B6B00]")}>
+                            {dateRelative}
+                          </span>
+                        </span>
+                        <span className="shrink-0 flex flex-col items-center gap-0.5 text-[9px] font-display font-extrabold uppercase text-[#7A6E65]">
+                          <CozyIcon name="calendar_streak" size={22} />
+                          Ganti
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Sehari sesudahnya"
+                        disabled={!isBackdated}
+                        onClick={() => stepDate(1)}
+                        className="w-10 shrink-0 rounded-xl bg-[#F7F3EB] border-2 border-[#E6DFD2] border-b-[3px] border-b-[#D4C9B4] flex items-center justify-center cursor-pointer hover:bg-white active:border-b-2 active:translate-y-[1px] disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <GlyphInline name="chevron_right" className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {pickerOpen && (
+                      <MiniDatePicker
+                        value={pickedDate.date}
+                        min={minDate}
+                        max={todayStr}
+                        onPick={(d) => {
+                          setTxDate(d >= todayStr ? null : d);
+                          setPickerOpen(false);
+                          resetGuards();
+                        }}
+                      />
+                    )}
+                    {isBackdated && (
+                      <p className="rounded-xl bg-[#EEF8FF] border border-[#BCE3FF] p-2.5 text-[11px] font-bold text-[#1B4F7A] leading-relaxed">
+                        Catatan tanggal lampau tetap masuk perhitungan uang, tetapi <strong>tanpa poin/XP</strong> dan <strong>tidak mengubah streak atau Peta Jalur</strong> yang sedang berjalan.
+                      </p>
+                    )}
+                  </div>
+
                   {/* 2. Mode Input Switcher: Jurnal Rinci (+10 Poin & +20 XP) vs Catat Kilat (+5 Poin & +10 XP) */}
                   {txType === "expense" && (
                     <div className="grid grid-cols-2 gap-2">
@@ -467,38 +575,6 @@ export function TransactionDrawer() {
                   {/* 3. Input Item / Nominal */}
                   {txType === "expense" && inputMode === "detailed" ? (
                     <div className="space-y-3">
-                      {/* One-line Smart Quick-Split Input */}
-                      <div className="p-3 rounded-2xl bg-white border-2 border-[#E6DFD2] space-y-2">
-                        <label className="text-xs font-display font-extrabold text-[#3D352E] flex items-center gap-1.5">
-                          <CozyIcon name="combo_sparkle" size={16} />
-                          Ketik Sekaligus (Pecah Otomatis)
-                        </label>
-                        <input
-                          type="text"
-                          value={smartSplitInput}
-                          onChange={(e) =>
-                            handleApplySmartSplit(e.target.value)
-                          }
-                          placeholder="Contoh: Nasi Goreng 18k, Es Teh 5k"
-                          className="w-full px-3 py-2 rounded-xl border-2 border-[#E6DFD2] bg-[#F7F3EB] text-xs sm:text-sm font-bold text-[#3D352E] focus:outline-none focus:bg-white"
-                        />
-                        <ChipScroller label="Contoh rincian cepat">
-                          {[
-                            "Nasi Goreng 18k, Es Teh 5k",
-                            "Ayam Bakar 20k, Air Mineral 5k, Kerupuk 3k",
-                          ].map((preset) => (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => handleApplySmartSplit(preset)}
-                              className="text-[10px] font-display font-extrabold px-2 py-0.5 rounded-lg bg-[#F7F3EB] border border-[#E6DFD2] hover:bg-[#FFFBEB] cursor-pointer text-[#3D352E]"
-                            >
-                              {preset}
-                            </button>
-                          ))}
-                        </ChipScroller>
-                      </div>
-
                       {/* Itemized Rows */}
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
@@ -544,14 +620,13 @@ export function TransactionDrawer() {
                                 <span className="text-xs font-display font-extrabold text-[#7A6E65]">
                                   Rp
                                 </span>
-                                <input
-                                  type="number"
+                                <GroupedNumberInput
                                   value={item.unit_price || ""}
-                                  onChange={(e) =>
+                                  onChange={(d) =>
                                     handleItemChange(
                                       idx,
                                       "unit_price",
-                                      Number(e.target.value)
+                                      Number(d)
                                     )
                                   }
                                   placeholder="18000"
@@ -602,10 +677,9 @@ export function TransactionDrawer() {
                           <span className="absolute left-4 top-1/2 -translate-y-1/2 font-display font-extrabold text-[#7A6E65]">
                             Rp
                           </span>
-                          <input
-                            type="number"
+                          <GroupedNumberInput
                             value={quickAmount}
-                            onChange={(e) => setQuickAmount(e.target.value)}
+                            onChange={setQuickAmount}
                             placeholder="25000"
                             className="w-full pl-11 pr-4 py-3 rounded-2xl border-2 border-[#E6DFD2] bg-white font-display font-extrabold tabular-nums text-xl text-[#3D352E] focus:outline-none focus:border-[#38B6FF]"
                           />
@@ -680,16 +754,16 @@ export function TransactionDrawer() {
                   </div>
 
                   {/* 5. Versi 5.6 — Dompet sumber & patungan teman (hanya pengeluaran) */}
-                  {txType === "expense" && isCashbookUser && noWallets && (
+                  {txType === "expense" && isCashbookUser && noWallets && !isBackdated && (
                     <div className="rounded-2xl bg-[#EEF8FF] border-2 border-[#BCE3FF] p-3 space-y-1">
                       <p className="font-display text-xs font-extrabold text-[#3D352E]">Kamu belum membuka dompet</p>
                       <p className="text-xs font-bold text-[#7A6E65] leading-relaxed">Catatan ini tetap tersimpan, tapi belum memotong jatah dompet mana pun.</p>
-                      <Link href="/app/journey?tab=dompet" onClick={() => setTransactionDrawerOpen(false)} className="inline-block text-xs font-extrabold text-[#1E88E5] underline">
+                      <Link href="/app/kas/dompet" onClick={() => setTransactionDrawerOpen(false)} className="inline-block text-xs font-extrabold text-[#1E88E5] underline">
                         Buka dompet sekarang
                       </Link>
                     </div>
                   )}
-                  {txType === "expense" && isCashbookUser && fin && !noWallets && (
+                  {txType === "expense" && isCashbookUser && fin && !noWallets && useWalletUi && (
                     <div className="space-y-3">
                       <WalletPicker
                         wallets={[...spendWallets, ...fin.grantWallets.filter((w) => !w.archived)]}
@@ -877,7 +951,7 @@ export function TransactionDrawer() {
                       Simpan Catatan ({formatRupiah(finalTotalPreview)})
                     </span>
                     <span className="px-2 py-0.5 rounded-xl bg-[#FFC800] text-[#4A3500] text-xs font-display font-extrabold shrink-0">
-                      +{comboStatus.pointsPreview} Poin
+                      +{isBackdated ? 0 : comboStatus.pointsPreview} Poin
                     </span>
                   </TactileButton>
                 </div>

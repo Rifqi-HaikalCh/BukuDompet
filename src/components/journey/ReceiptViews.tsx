@@ -221,11 +221,10 @@ export function TransactionDayFeed({
           <CozyIcon name="missions_scroll" size={26} />
           <div className="min-w-0">
             <h3 className="font-display text-base sm:text-lg font-extrabold text-[#3D352E] leading-snug break-words">
-              Struk & Rincian Kas ({formattedDate})
+              Riwayat Struk & Rincian Kas ({formattedDate})
             </h3>
             <p className="text-xs font-bold text-[#7A6E65]">
-              {transactions.length} transaksi tercatat pada hari ini (Maks. 3
-              transaksi berpoin/hari)
+              {transactions.length} transaksi tercatat pada tanggal ini
             </p>
           </div>
         </div>

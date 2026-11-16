@@ -15,6 +15,8 @@ import { soundEffects } from "@/lib/sound-effects";
 import { cn } from "@/lib/utils";
 import { AnimalGlyph, BiomeGlyph, type BiomeGlyphId } from "@/components/illustrations/GlyphCreatures";
 import { GlyphIcon } from "@/components/illustrations/GlyphIcons";
+import { EmotionWheelIcon } from "@/components/illustrations/DetectiveAndStoryAssets";
+import type { ShapeId } from "./arcade-generators";
 import {
   BREATH_CYCLES_BY_LEVEL,
   buildChoiceItems,
@@ -34,7 +36,7 @@ import {
 
 export interface EngineProps {
   modeId: string;
-  /** Level kesulitan 1..5. */
+  /** Level 1..10. */
   level: number;
   /** Benih dasar sesi (tanpa cursor). */
   seed: string;
@@ -48,7 +50,8 @@ export interface EngineProps {
   onFinish: (score: number, total: number) => void;
 }
 
-const lv = (n: number) => Math.min(5, Math.max(1, Math.floor(n) || 1));
+/** Tingkat isi 1..5 dari level 1..10 (dua level per tingkat). */
+const lv = (n: number) => Math.min(5, Math.max(1, Math.ceil((Math.floor(n) || 1) / 2)));
 
 /* ───────────────────────── Pilihan ganda (choice/numeric/clock/silhouette) ───────────────────────── */
 
@@ -84,13 +87,102 @@ function ClockFace({ hour, minute }: { hour: number; minute: number }) {
   );
 }
 
+function ShapeFigure({ shape }: { shape: ShapeId }) {
+  const P = { fill: "#BCE3FF", stroke: "#3D352E", strokeWidth: 4, strokeLinejoin: "round" as const };
+  const poly = (n: number, r = 46, rot = -90) =>
+    Array.from({ length: n }, (_, i) => polar(60, 62, r, rot + 90 + (360 / n) * i).join(",")).join(" ");
+  return (
+    <svg viewBox="0 0 120 120" className="w-32 h-32" role="img" aria-label="Sebuah bangun datar">
+      {shape === "triangle" && <polygon points="60,14 108,100 12,100" {...P} fill="#FFD9D2" />}
+      {shape === "square" && <rect x="20" y="20" width="80" height="80" rx="3" {...P} fill="#C3EFA4" />}
+      {shape === "rectangle" && <rect x="8" y="32" width="104" height="56" rx="3" {...P} />}
+      {shape === "circle" && <circle cx="60" cy="60" r="46" {...P} fill="#FDE08D" />}
+      {shape === "pentagon" && <polygon points={poly(5)} {...P} fill="#E2C6FF" />}
+      {shape === "hexagon" && <polygon points={poly(6, 48, -60)} {...P} fill="#C3EFA4" />}
+      {shape === "rhombus" && <polygon points="60,10 100,60 60,110 20,60" {...P} fill="#FFD9D2" />}
+      {shape === "trapezoid" && <polygon points="36,30 84,30 110,92 10,92" {...P} fill="#FDE08D" />}
+      {shape === "parallelogram" && <polygon points="36,30 112,30 84,92 8,92" {...P} fill="#E2C6FF" />}
+      {shape === "oval" && <ellipse cx="60" cy="60" rx="52" ry="32" {...P} />}
+    </svg>
+  );
+}
+
 function ChoiceVisualView({ item, revealed }: { item: ChoiceItem; revealed: boolean }) {
+  const reduce = useReducedMotion();
   const v = item.visual;
   if (!v) return null;
   if (v.kind === "clock") {
     return (
       <div className="flex justify-center">
         <ClockFace hour={v.hour} minute={v.minute} />
+      </div>
+    );
+  }
+  if (v.kind === "shape") {
+    return (
+      <motion.div key={item.id} initial={reduce ? false : { scale: 0.6, rotate: -12, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 16 }} className="flex justify-center">
+        <ShapeFigure shape={v.shape} />
+      </motion.div>
+    );
+  }
+  if (v.kind === "emotion") {
+    return (
+      <motion.div key={item.id} initial={reduce ? false : { scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 14 }} className="flex justify-center">
+        <div className="w-32 h-32 rounded-3xl bg-[#FFFBEB] border-2 border-[#FDE08D] border-b-[4px] flex items-center justify-center">
+          <EmotionWheelIcon emotion={v.emotion} size={104} />
+        </div>
+      </motion.div>
+    );
+  }
+  if (v.kind === "word") {
+    if (v.plain) {
+      return (
+        <p className="text-center font-display text-xl sm:text-2xl font-extrabold tabular-nums text-[#3D352E] rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE08D] px-3 py-3 break-words">{v.text}</p>
+      );
+    }
+    const small = v.text.length > 9;
+    return (
+      <div className="flex flex-wrap justify-center gap-1" aria-label={`Kata: ${v.text.replace(/_/g, " kosong ")}`}>
+        {v.text.split("").map((ch, i) => (
+          <motion.span
+            key={`${item.id}-${i}`}
+            initial={reduce ? false : { y: -14, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ delay: i * 0.04, type: "spring", stiffness: 380, damping: 18 }}
+            className={cn(
+              "rounded-xl border-2 border-b-[4px] flex items-center justify-center font-display font-extrabold text-[#3D352E]",
+              small ? "w-7 h-9 text-base" : "w-10 h-12 text-xl",
+              ch === "_" ? "bg-[#FFFBEB] border-[#F5C84C] border-dashed text-[#B58A00]" : "bg-white border-[#D4C9B4]"
+            )}
+          >
+            {ch === "_" ? (revealed ? item.options[item.answerIndex] : "?") : ch}
+          </motion.span>
+        ))}
+      </div>
+    );
+  }
+  if (v.kind === "animals") {
+    const n = v.items.length;
+    const size = n === 1 ? 104 : n <= 6 ? 54 : n <= 12 ? 42 : 34;
+    return (
+      <div className="flex justify-center">
+        <div className="rounded-3xl bg-[#EEF8FF] border-2 border-[#BCE3FF] p-2.5 flex flex-wrap justify-center gap-1.5 max-w-full select-none" aria-hidden="true">
+          {v.items.map((a, i) => {
+            const hidden = v.hideLast && i === n - 1 && !revealed;
+            return (
+              <motion.span
+                key={`${item.id}-${i}`}
+                initial={reduce ? false : { scale: 0, rotate: -20 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ delay: Math.min(i * 0.05, 0.6), type: "spring", stiffness: 340, damping: 15 }}
+                className={cn("inline-flex items-center justify-center rounded-2xl", hidden && "bg-[#FFFBEB] border-2 border-dashed border-[#F5C84C]")}
+                style={{ width: size + 6, height: size + 6 }}
+              >
+                {hidden ? <GlyphIcon name="question" size={Math.round(size * 0.7)} /> : <AnimalGlyph id={a} size={size} />}
+              </motion.span>
+            );
+          })}
+        </div>
       </div>
     );
   }
@@ -106,7 +198,7 @@ function ChoiceVisualView({ item, revealed }: { item: ChoiceItem; revealed: bool
 }
 
 export function ChoiceQuiz({ modeId, level, seed, cursor, initialIndex, initialScore, onStep, onFinish }: EngineProps) {
-  const items = useMemo(() => buildChoiceItems(modeId, { seed, level: lv(level), cursor } satisfies BuildCtx), [modeId, seed, level, cursor]);
+  const items = useMemo(() => buildChoiceItems(modeId, { seed, level, cursor } satisfies BuildCtx), [modeId, seed, level, cursor]);
   const [index, setIndex] = useState(Math.min(initialIndex, Math.max(0, items.length - 1)));
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(initialScore);
@@ -234,7 +326,7 @@ function shuffleNotEqual<T>(items: readonly T[], seed: string): T[] {
 
 export function SentenceBuilder({ level, seed, cursor, initialIndex, initialScore, onStep, onFinish }: EngineProps) {
   const rounds = useMemo(
-    () => buildSentences({ seed, level: lv(level), cursor }).map((words, i) => ({ words, tiles: shuffleNotEqual(words.map((w, j) => ({ w, j })), `${seed}|c${cursor}|t|${i}`) })),
+    () => buildSentences({ seed, level, cursor }).map((words, i) => ({ words, tiles: shuffleNotEqual(words.map((w, j) => ({ w, j })), `${seed}|c${cursor}|t|${i}`) })),
     [seed, level, cursor]
   );
   const [index, setIndex] = useState(Math.min(initialIndex, Math.max(0, rounds.length - 1)));
@@ -361,7 +453,7 @@ export function SentenceBuilder({ level, seed, cursor, initialIndex, initialScor
 /* ───────────────────────── 3 Kata Jadi Cerita ───────────────────────── */
 
 export function ThreeWordStory({ level, seed, cursor, onFinish }: EngineProps) {
-  const words = useMemo(() => pickThreeWords({ seed, level: lv(level), cursor }), [seed, level, cursor]);
+  const words = useMemo(() => pickThreeWords({ seed, level, cursor }), [seed, level, cursor]);
   const minWords = THREEWORD_MIN_BY_LEVEL[lv(level)];
   const [text, setText] = useState("");
   const finishedRef = useRef(false);
@@ -686,7 +778,7 @@ export function MemoryMatch({ level, seed, cursor, onFinish }: EngineProps) {
 
 export function OrderChronology({ level, seed, cursor, initialIndex, initialScore, onStep, onFinish }: EngineProps) {
   const stories = useMemo(
-    () => buildOrderStories({ seed, level: lv(level), cursor }).map((s, i) => ({ ...s, tiles: shuffleNotEqual(s.steps.map((text, j) => ({ text, j })), `${seed}|c${cursor}|ot|${i}`) })),
+    () => buildOrderStories({ seed, level, cursor }).map((s, i) => ({ ...s, tiles: shuffleNotEqual(s.steps.map((text, j) => ({ text, j })), `${seed}|c${cursor}|ot|${i}`) })),
     [seed, level, cursor]
   );
   const [index, setIndex] = useState(Math.min(initialIndex, Math.max(0, stories.length - 1)));

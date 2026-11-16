@@ -41,10 +41,10 @@ export function DetectiveInvestigation(props: Props) {
 
 /* ───────────────────────── Versi dewasa ───────────────────────── */
 
-function AdultInvestigation({ profileId, petName, report, owlMood }: Props) {
+/** Status dompet hari ini menurut Inspektur Saku. */
+export function InspectorStatusCard({ report, owlMood }: { report: SpendingDetectiveReport; owlMood: InspectorSakuMood }) {
   const tone = report.statusColor === "matcha" ? "matcha" : report.statusColor === "honey" ? "honey" : "peach";
   return (
-    <div className="space-y-5 min-w-0">
       <CozyCard tone={tone} className="p-5 space-y-4">
         <div className="flex flex-col sm:flex-row items-center gap-4 min-w-0">
           <div className="w-36 h-40 rounded-3xl bg-white border-2 border-[#E6DFD2] border-b-[4px] border-b-[#D4C9B4] flex items-center justify-center shrink-0 p-1.5">
@@ -70,13 +70,13 @@ function AdultInvestigation({ profileId, petName, report, owlMood }: Props) {
           <div className="p-3 rounded-2xl bg-white border border-[#E6DFD2] min-w-0">
             <p className="text-[11px] font-bold text-[#7A6E65]">Batas Aman Harian (DSSL)</p>
             <p className="font-display font-extrabold tabular-nums text-base text-[#2E6F00] break-words" title={formatRupiah(report.dssl)}>
-              {formatCompactRupiah(report.dssl)}
+              {formatRupiah(report.dssl)}
             </p>
           </div>
           <div className="p-3 rounded-2xl bg-white border border-[#E6DFD2] min-w-0">
             <p className="text-[11px] font-bold text-[#7A6E65]">Terpakai Hari Ini</p>
             <p className="font-display font-extrabold tabular-nums text-base text-[#C83E2B] break-words" title={formatRupiah(report.todayTotalSpend)}>
-              -{formatCompactRupiah(report.todayTotalSpend)}
+              -{formatRupiah(report.todayTotalSpend)}
             </p>
           </div>
           <div className="p-3 rounded-2xl bg-white border border-[#E6DFD2] col-span-2 sm:col-span-1 min-w-0">
@@ -87,7 +87,12 @@ function AdultInvestigation({ profileId, petName, report, owlMood }: Props) {
           </div>
         </div>
       </CozyCard>
+  );
+}
 
+/** Radar jajan kecil berulang 7 hari terakhir. */
+export function MicroLeakCard({ report, petName }: { report: SpendingDetectiveReport; petName: string }) {
+  return (
       <CozyCard tone="white" className="space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -126,7 +131,12 @@ function AdultInvestigation({ profileId, petName, report, owlMood }: Props) {
           </div>
         )}
       </CozyCard>
+  );
+}
 
+/** Kalkulasi Otomatis Mingguan & Bulanan + distribusi kategori. */
+export function AutoCalcCard({ report }: { report: SpendingDetectiveReport }) {
+  return (
       <CozyCard tone="white" className="space-y-4">
         <div className="flex items-center gap-2.5 min-w-0">
           <CozyIcon name="detective_radar" size={28} />
@@ -135,11 +145,21 @@ function AdultInvestigation({ profileId, petName, report, owlMood }: Props) {
           </h3>
         </div>
 
+        {report.adjustmentThisMonth !== 0 && (
+          <p className="rounded-2xl bg-[#EEF8FF] border-2 border-[#BCE3FF] px-3.5 py-2.5 text-xs font-bold text-[#1B4F7A] leading-relaxed">
+            Termasuk penyesuaian dari Cocokkan Saldo Nyata:{" "}
+            <span className="font-display font-extrabold tabular-nums">
+              {report.adjustmentThisMonth > 0 ? "+" : "-"}
+              {formatRupiah(Math.abs(report.adjustmentThisMonth))}
+            </span>{" "}
+            {report.adjustmentThisMonth > 0 ? "(uang yang hilang tak tercatat, menambah terpakai)" : "(uang lebih, mengurangi terpakai)"}.
+          </p>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <StatTile label="Total Pemasukan Bulan Ini" icon="cat_income" value={`+${formatCompactRupiah(report.totalIncomeThisMonth)}`} full={formatRupiah(report.totalIncomeThisMonth)} valueCls="text-[#2E6F00]" note={`Target Tabungan Dikunci: ${formatCompactRupiah(report.monthlySavingTarget)}`} />
-          <StatTile label="Total Terpakai Bulan Ini" icon="cat_snack" value={`-${formatCompactRupiah(report.totalSpentThisMonth)}`} full={formatRupiah(report.totalSpentThisMonth)} valueCls="text-[#C83E2B]" note={`Dari Kuota Belanja Aman: ${formatCompactRupiah(report.monthlySpendablePool)}`} />
-          <StatTile label="Sisa Uang Minggu Ini" icon="calendar_streak" value={formatCompactRupiah(report.remainingWeeklyBudget)} full={formatRupiah(report.remainingWeeklyBudget)} valueCls="text-[#2E6F00]" note={`Terpakai Minggu Ini: -${formatCompactRupiah(report.totalSpentThisWeek)}`} />
-          <StatTile label="Sisa Uang Bulan Ini" icon="cat_saving" value={formatCompactRupiah(report.remainingTotalBalanceThisMonth)} full={formatRupiah(report.remainingTotalBalanceThisMonth)} valueCls="text-[#2E6F00]" note={`Sisa Belanja (Di Luar Tabungan): ${formatCompactRupiah(report.remainingMonthlyPool)}`} />
+          <StatTile label="Total Pemasukan Bulan Ini" icon="cat_income" value={`+${formatRupiah(report.totalIncomeThisMonth)}`} full={formatRupiah(report.totalIncomeThisMonth)} valueCls="text-[#2E6F00]" note={`Target Tabungan Dikunci: ${formatRupiah(report.monthlySavingTarget)}`} />
+          <StatTile label="Total Terpakai Bulan Ini" icon="cat_snack" value={`-${formatRupiah(report.totalSpentThisMonth)}`} full={formatRupiah(report.totalSpentThisMonth)} valueCls="text-[#C83E2B]" note={`Dari Kuota Belanja Aman: ${formatRupiah(report.monthlySpendablePool)}`} />
+          <StatTile label="Sisa Uang Minggu Ini" icon="calendar_streak" value={formatRupiah(report.remainingWeeklyBudget)} full={formatRupiah(report.remainingWeeklyBudget)} valueCls="text-[#2E6F00]" note={`Terpakai Minggu Ini: -${formatRupiah(report.totalSpentThisWeek)}`} />
+          <StatTile label="Sisa Uang Bulan Ini" icon="cat_saving" value={formatRupiah(report.remainingTotalBalanceThisMonth)} full={formatRupiah(report.remainingTotalBalanceThisMonth)} valueCls="text-[#2E6F00]" note={`Sisa Belanja (Di Luar Tabungan): ${formatRupiah(report.remainingMonthlyPool)}`} />
         </div>
 
         <div className="bg-[#F7F3EB] rounded-2xl border-2 border-[#E6DFD2] p-4 space-y-3 min-w-0 overflow-hidden">
@@ -166,6 +186,15 @@ function AdultInvestigation({ profileId, petName, report, owlMood }: Props) {
           ))}
         </div>
       </CozyCard>
+  );
+}
+
+function AdultInvestigation({ profileId, petName, report, owlMood }: Props) {
+  return (
+    <div className="space-y-5 min-w-0">
+      <InspectorStatusCard report={report} owlMood={owlMood} />
+      <MicroLeakCard report={report} petName={petName} />
+      <AutoCalcCard report={report} />
       <CashReconcileCard userId={profileId} />
     </div>
   );
@@ -192,7 +221,7 @@ function StatTile({
         <span className="leading-snug break-words">{label}</span>
         <CozyIcon name={icon} size={20} className="shrink-0" />
       </div>
-      <p className={`font-display font-extrabold tabular-nums text-xl break-words ${valueCls}`} title={full}>
+      <p className={`font-display font-extrabold tabular-nums text-lg sm:text-xl break-words ${valueCls}`} title={full}>
         {value}
       </p>
       <p className="text-[11px] font-bold text-[#7A6E65] break-words tabular-nums">{note}</p>

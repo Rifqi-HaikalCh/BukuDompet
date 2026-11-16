@@ -14,6 +14,8 @@ import { GrantRequestSheet, GrantSettleSheet } from "@/components/user/GrantRequ
 import { MonthlyClosingModal } from "@/components/user/MonthlyClosingModal";
 import { SavingsVaultPanel } from "@/components/user/SavingsVaultModal";
 import { WalletIllustration } from "@/components/wallet/WalletIllustration";
+import { SkinPickerSheet, SkinStage } from "@/components/wallet/CharacterSkins";
+import { normalizeSkin } from "@/lib/skins";
 import { WalletOpenWizard } from "@/components/wallet/WalletOpenWizard";
 import { AllocateSheet, SectionTitle, TransferSheet } from "@/components/wallet/WalletSheets";
 import { useBukuDompetStore } from "@/store/useBukuDompetStore";
@@ -77,6 +79,7 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
   const txs = useBukuDompetStore((s) => s.transactions) as unknown as FinTx[];
   const autoSplit = useFinanceStore((s) => s.autoSplit);
   const archiveWallet = useFinanceStore((s) => s.archiveWallet);
+  const setWalletSkin = useFinanceStore((s) => s.setWalletSkin);
   const wishlistAll = useFinanceStore((s) => s.wishlistItems);
   const grantsAll = useFinanceStore((s) => s.grantRequests);
   const loansAll = useFinanceStore((s) => s.vaultLoans);
@@ -87,6 +90,7 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
 
   const [tab, setTab] = useState<HubTab>(initialTab);
   const [alloc, setAlloc] = useState<WalletView | null>(null);
+  const [skinFor, setSkinFor] = useState<WalletView | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [grantOpen, setGrantOpen] = useState(false);
@@ -267,9 +271,9 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
                         <motion.div key={w.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(idx, 6) * 0.06 }}>
                           <CozyCard tone={w.type === "savings" ? "sky" : "white"} className="space-y-2 h-full">
                             <div className="flex items-start gap-3">
-                              <div className="w-20 shrink-0">
-                                <WalletIllustration type={w.type} ratio={w.type === "savings" ? 1 : ratio} allocated={w.type === "savings" ? 1 : w.allocated} locked={locked} pulseKey={pulse[w.id] ?? 0} className="w-full" />
-                              </div>
+                              <SkinStage bg={normalizeSkin("wallet", w.skin).bg} className="w-24 shrink-0 px-1.5 pt-5 pb-1.5">
+                                <WalletIllustration type={w.type} character={w.skin ? normalizeSkin("wallet", w.skin).character : undefined} ratio={w.type === "savings" ? 1 : ratio} allocated={w.type === "savings" ? 1 : w.allocated} locked={locked} pulseKey={pulse[w.id] ?? 0} className="w-full" />
+                              </SkinStage>
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-display text-sm font-extrabold text-[#3D352E] truncate">{w.name}</span>
@@ -322,6 +326,9 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
                                           Arsipkan
                                         </button>
                                       )}
+                                      <TactileButton type="button" variant="white" size="sm" onClick={() => setSkinFor(w)}>
+                                        <GlyphInline name="wand" /> Tampilan
+                                      </TactileButton>
                                       <TactileButton type="button" variant="white" size="sm" onClick={() => setAlloc(w)}>
                                         Atur
                                       </TactileButton>
@@ -330,7 +337,12 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
                                 </div>
                               </>
                             ) : (
-                              <p className="text-[11px] font-bold text-[#7A6E65]">Brankas diisi dari tabungan wajib dan sisa uang.</p>
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-bold text-[#7A6E65]">Brankas diisi dari tabungan wajib dan sisa uang.</p>
+                                <TactileButton type="button" variant="white" size="sm" onClick={() => setSkinFor(w)}>
+                                  <GlyphInline name="wand" /> Tampilan
+                                </TactileButton>
+                              </div>
                             )}
                           </CozyCard>
                         </motion.div>
@@ -404,9 +416,9 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
             <motion.div key="celengan" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-4">
               {ctx.vault && (
                 <CozyCard tone="sky" className="flex items-center gap-3">
-                  <div className="w-20 shrink-0">
-                    <WalletIllustration type="savings" ratio={1} className="w-full" label="Brankas Tabungan" />
-                  </div>
+                  <SkinStage bg={normalizeSkin("wallet", ctx.vault.skin).bg} className="w-24 shrink-0 px-1.5 pt-5 pb-1.5">
+                    <WalletIllustration type="savings" character={ctx.vault.skin ? normalizeSkin("wallet", ctx.vault.skin).character : undefined} ratio={1} className="w-full" label="Brankas Tabungan" />
+                  </SkinStage>
                   <div className="min-w-0">
                     <p className="font-display text-sm font-extrabold text-[#3D352E]">Brankas Tabungan</p>
                     <RollingNumber value={ctx.vault.allocated} prefix="Rp" isCurrency className="text-xl text-[#3D352E]" />
@@ -515,6 +527,17 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
       </MotionConfig>
 
       <AllocateSheet userId={userId} wallet={alloc} unallocated={ctx.unallocated} onClose={() => setAlloc(null)} />
+      <SkinPickerSheet
+        open={Boolean(skinFor)}
+        onOpenChange={(o) => !o && setSkinFor(null)}
+        kind="wallet"
+        title={skinFor?.name ?? "Dompet"}
+        value={skinFor?.skin}
+        pct={skinFor && skinFor.allocated > 0 ? Math.round((Math.max(0, skinFor.balance) / skinFor.allocated) * 100) : 60}
+        onSave={(skin) => {
+          if (skinFor) notify.result(setWalletSkin(userId, skinFor.id, skin), "Tampilan diganti", "Belum bisa diganti");
+        }}
+      />
       <TransferSheet userId={userId} open={transferOpen} wallets={ctx.wallets} onOpenChange={setTransferOpen} />
       <WalletOpenWizard userId={userId} open={wizardOpen} onOpenChange={setWizardOpen} ctx={ctx} />
       <GrantRequestSheet open={grantOpen} onOpenChange={setGrantOpen} userId={userId} />

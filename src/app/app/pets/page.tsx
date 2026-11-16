@@ -21,11 +21,9 @@ import {
   ACCESSORY_BY_ID,
   ACCESSORY_SLOTS,
   SLOT_LABEL,
-  ACCESSORY_GENDER_LABEL,
   type AccessoryItem,
   getSpeciesInfo,
   isHairAccessory,
-  type AccessoryGender,
   type PetSpecies,
   type GrowthStage,
   type AccessorySlot,
@@ -39,6 +37,7 @@ import {
 } from "@/components/ui/CozyPrimitives";
 import { CozyConfirmModal } from "@/components/ui/CozyConfirmModal";
 import { ChipScroller } from "@/components/ui/ChipScroller";
+import { CardScroller, MenuCard, SlotArt, StageArt } from "@/components/pets/PetMenuCards";
 import { ShieldShop, ShieldTeaser } from "@/components/pets/ShieldShop";
 import { TitleBadge } from "@/components/badges/TitleBadge";
 import { PetSpeechBubble, type PetMessage } from "@/components/pets/PetSpeechBubble";
@@ -50,7 +49,6 @@ import {
   EquippedSlotsPanel,
   ItemDetailModal,
   ItemTile,
-  SLOT_GLYPH,
   type TileAction,
 } from "@/components/pets/PetCatalogParts";
 import { notify } from "@/lib/notify";
@@ -59,107 +57,10 @@ import { cn } from "@/lib/utils";
 
 type PetBoutiqueTab = "wardrobe" | "shop" | "kandang";
 
-/** Filter gender: "female"/"male" juga menampilkan item netral (unisex). */
-type GenderFilter = "all" | AccessoryGender;
-const GENDER_FILTERS: readonly GenderFilter[] = ["all", "female", "male", "unisex"];
-const GENDER_FILTER_LABEL: Record<GenderFilter, string> = {
-  all: "Semua Gaya",
-  female: ACCESSORY_GENDER_LABEL.female,
-  male: ACCESSORY_GENDER_LABEL.male,
-  unisex: ACCESSORY_GENDER_LABEL.unisex,
-};
-function matchesGender(itemGender: AccessoryGender, f: GenderFilter): boolean {
-  if (f === "all") return true;
-  if (f === "unisex") return itemGender === "unisex";
-  return itemGender === f || itemGender === "unisex";
-}
-
 /* ───────────────────────── Chip filter & tab aksesibel ───────────────────────── */
-
-type ChipTone = "sky" | "taro" | "peach";
-
-/** Teks gelap (INK) di atas warna terang agar kontras ≥ 4,5:1 (putih di atas sky/peach hanya ±2,3:1). */
-const CHIP_ACTIVE: Record<ChipTone, string> = {
-  sky: "bg-[#38B6FF] text-[#3D352E] border-[#1E88E5] border-b-[3px]",
-  taro: "bg-[#CE82FF] text-[#3D352E] border-[#A552DB] border-b-[3px]",
-  peach: "bg-[#FF8B7B] text-[#3D352E] border-[#E5614F] border-b-[3px]",
-};
 
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D352E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFFDF9]";
-
-function FilterChip({
-  active,
-  onClick,
-  tone = "sky",
-  size = "md",
-  dashed = false,
-  label,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  tone?: ChipTone;
-  size?: "md" | "sm";
-  /** Garis putus-putus untuk fase yang masih terkunci. */
-  dashed?: boolean;
-  label?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      aria-label={label}
-      onClick={() => {
-        soundEffects.tactileClick();
-        onClick();
-      }}
-      className={cn(
-        "rounded-xl font-display font-extrabold border cursor-pointer transition-all inline-flex items-center justify-center gap-1 min-h-8",
-        size === "md" ? "px-3 py-1.5 text-xs" : "px-2.5 py-1 text-[11px]",
-        FOCUS_RING,
-        active
-          ? CHIP_ACTIVE[tone]
-          : cn(
-              "bg-[#F7F3EB] text-[#3D352E] border-[#E6DFD2] hover:bg-white",
-              dashed && "bg-white text-[#7A6E65] border-dashed"
-            )
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function GenderChips({
-  value,
-  onChange,
-}: {
-  value: GenderFilter;
-  onChange: (g: GenderFilter) => void;
-}) {
-  return (
-    <div className="flex items-center gap-2 min-w-0">
-      <span className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#7A6E65] shrink-0">
-        Gaya
-      </span>
-      <ChipScroller label="Filter gaya item" watch={value} className="flex-1">
-        {GENDER_FILTERS.map((g) => (
-          <FilterChip
-            key={g}
-            size="sm"
-            tone="peach"
-            active={value === g}
-            onClick={() => onChange(g)}
-          >
-            {GENDER_FILTER_LABEL[g]}
-          </FilterChip>
-        ))}
-      </ChipScroller>
-    </div>
-  );
-}
 
 const TAB_DEFS: readonly { id: PetBoutiqueTab; icon: "wardrobe_costume" | "boutique_shop" | "egg_nest" }[] = [
   { id: "wardrobe", icon: "wardrobe_costume" },
@@ -255,7 +156,6 @@ function PetsAndBoutiqueContent() {
   const [shopSlotFilter, setShopSlotFilter] = useState<"all" | "shield" | "badge" | AccessorySlot>(
     "all"
   );
-  const [genderFilter, setGenderFilter] = useState<GenderFilter>("all");
 
   // Sync shop stage filter when active pet changes
   useEffect(() => {
@@ -307,10 +207,10 @@ function PetsAndBoutiqueContent() {
   const [wardrobeVisible, setWardrobeVisible] = useState<number>(SHOP_PAGE);
   useEffect(() => {
     setShopVisible(SHOP_PAGE);
-  }, [shopStageFilter, shopSlotFilter, genderFilter]);
+  }, [shopStageFilter, shopSlotFilter]);
   useEffect(() => {
     setWardrobeVisible(SHOP_PAGE);
-  }, [wardrobeSlotFilter, genderFilter]);
+  }, [wardrobeSlotFilter]);
 
   // Confirmation Modal States
   const [confirmBuyItemId, setConfirmBuyItemId] = useState<string | null>(null);
@@ -399,10 +299,9 @@ function PetsAndBoutiqueContent() {
       if (wardrobeSlotFilter !== "all" && item.slot !== wardrobeSlotFilter) {
         return false;
       }
-      if (!matchesGender(item.gender, genderFilter)) return false;
       return true;
     });
-  }, [userProfile.ownedAccessories, wardrobeSlotFilter, genderFilter]);
+  }, [userProfile.ownedAccessories, wardrobeSlotFilter]);
 
   // Boutique Shop Items (STRICTLY source === "shop" per Tugas 6)
   const shopAccessoryItems = useMemo(() => {
@@ -417,10 +316,9 @@ function PetsAndBoutiqueContent() {
       if (shopSlotFilter !== "all" && item.slot !== shopSlotFilter) {
         return false;
       }
-      if (!matchesGender(item.gender, genderFilter)) return false;
       return true;
     });
-  }, [shopStageFilter, shopSlotFilter, genderFilter]);
+  }, [shopStageFilter, shopSlotFilter]);
 
   const handleBuyShield = (id: ShieldPackId) => {
     const res = buyStreakFreezeShield(id);
@@ -789,9 +687,9 @@ function PetsAndBoutiqueContent() {
                 <span className="mt-1 px-3 py-1 rounded-xl bg-[#FFFBEB] border border-[#FDE08D] text-[11px] font-bold text-[#4A3500] text-center leading-snug inline-flex items-start gap-1.5">
                   <CozyIcon name="egg_nest" size={18} className="shrink-0" />
                   <span>
-                    Catatan: Saat masih Fase 1 (Telur Ajaib), hanya Topi,
-                    Properti Alas, Aura, dan Latar yang terlihat. Rambut dan
-                    hijab baru tampil setelah menetas (Fase 2+).
+                    Catatan: Saat masih Fase 1 (Telur Ajaib), pakaian, rambut,
+                    dan hijab belum terlihat. Semuanya tampil setelah menetas
+                    (Fase 2+). Latar baru terbuka di Fase 3.
                   </span>
                 </span>
               )}
@@ -926,7 +824,7 @@ function PetsAndBoutiqueContent() {
           <div
             role="tablist"
             aria-label="Bagian Dunia Pet"
-            className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-[#F7F3EB] p-1.5 rounded-2xl border-2 border-[#E6DFD2]"
+            className="grid grid-cols-3 gap-2 sm:gap-3"
             onKeyDown={onTabKeyDown}
           >
             {TAB_DEFS.map((t) => {
@@ -949,14 +847,26 @@ function PetsAndBoutiqueContent() {
                     setActiveTab(t.id);
                   }}
                   className={cn(
-                    "py-2 px-1.5 sm:py-2.5 sm:px-3 rounded-xl font-display text-[11px] sm:text-sm font-extrabold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 cursor-pointer transition-all leading-tight text-center",
+                    "relative rounded-3xl border-2 px-1.5 pt-3 pb-2.5 sm:px-3 font-display text-xs sm:text-sm font-extrabold text-[#3D352E] flex flex-col items-center justify-start gap-1 cursor-pointer transition-colors leading-tight text-center min-w-0",
                     FOCUS_RING,
                     selected
-                      ? "bg-[#38B6FF] text-[#3D352E] border-b-[3px] border-b-[#1E88E5]"
-                      : "bg-white text-[#3D352E] border border-[#E6DFD2] hover:bg-[#FFFDF9]"
+                      ? "bg-[#EAF7FF] border-[#38B6FF] border-b-[6px] border-b-[#1E88E5]"
+                      : "bg-white border-[#E6DFD2] border-b-[5px] border-b-[#D4C9B4] hover:bg-[#FFFDF9]"
                   )}
                 >
-                  <CozyIcon name={t.icon} size={22} className="shrink-0" />
+                  <motion.span
+                    aria-hidden="true"
+                    className="block pointer-events-none"
+                    animate={reduceMotion ? undefined : selected ? { y: [0, -7, 0], rotate: [-5, 5, -5] } : { y: [0, -2, 0], rotate: 0 }}
+                    transition={{ duration: selected ? 1.1 : 2.8, repeat: Infinity, ease: "easeInOut" }}
+                  >
+                    <CozyIcon name={t.icon} size={56} className="shrink-0" />
+                  </motion.span>
+                  {selected && (
+                    <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#38B6FF] border-2 border-[#1E88E5] text-[10px] font-extrabold whitespace-nowrap">
+                      Sedang dibuka
+                    </span>
+                  )}
                   <span>
                     {t.id === "wardrobe" ? (
                       <>
@@ -1002,26 +912,25 @@ function PetsAndBoutiqueContent() {
               </div>
 
               {/* Filter kategori slot (berikon) */}
-              <ChipScroller label="Filter slot lemari" watch={wardrobeSlotFilter}>
-                <FilterChip
+              <CardScroller label="kategori lemari" watch={wardrobeSlotFilter}>
+                <MenuCard
                   active={wardrobeSlotFilter === "all"}
                   onClick={() => setWardrobeSlotFilter("all")}
-                >
-                  <GlyphIcon name="grid" size={14} /> Semua ({userProfile.ownedAccessories.length})
-                </FilterChip>
-                {ACCESSORY_SLOTS.map((slot) => (
-                  <FilterChip
+                  label="Semua"
+                  sub={`${userProfile.ownedAccessories.length} item`}
+                  art={<SlotArt slot="all" />}
+                />
+                {ACCESSORY_SLOTS.map((slot, i) => (
+                  <MenuCard
                     key={slot}
+                    index={i + 1}
                     active={wardrobeSlotFilter === slot}
                     onClick={() => setWardrobeSlotFilter(slot)}
-                  >
-                    <GlyphIcon name={SLOT_GLYPH[slot]} size={14} /> {SLOT_LABEL[slot]}
-                  </FilterChip>
+                    label={SLOT_LABEL[slot]}
+                    art={<SlotArt slot={slot} />}
+                  />
                 ))}
-              </ChipScroller>
-
-              {/* Filter gaya: Perempuan / Laki-laki / Netral */}
-              <GenderChips value={genderFilter} onChange={setGenderFilter} />
+              </CardScroller>
 
               {ownedAccessoryItems.length === 0 ? (
                 <div className="p-8 rounded-3xl bg-[#F7F3EB] border-2 border-dashed border-[#D4C9B4] text-center space-y-3">
@@ -1096,29 +1005,31 @@ function PetsAndBoutiqueContent() {
                 <span className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#7A6E65]">
                   Fase Pertumbuhan
                 </span>
-                <ChipScroller label="Filter fase Butik" watch={shopStageFilter}>
-                  <FilterChip
+                <CardScroller label="fase Butik" watch={shopStageFilter}>
+                  <MenuCard
                     active={shopStageFilter === "all"}
                     onClick={() => setShopStageFilter("all")}
-                  >
-                    Semua Fase ({SHOP_ITEM_COUNT})
-                  </FilterChip>
+                    label="Semua Fase"
+                    sub={`${SHOP_ITEM_COUNT} item`}
+                    art={<StageArt stage="all" />}
+                  />
                   {GROWTH_STAGES.map((st) => {
                     const isUnlocked = st <= currentStage;
                     return (
-                      <FilterChip
+                      <MenuCard
                         key={st}
-                        dashed={!isUnlocked}
+                        index={st}
+                        locked={!isUnlocked}
                         active={shopStageFilter === st}
-                        label={isUnlocked ? `Fase ${st}` : `Fase ${st}, terkunci`}
+                        ariaLabel={isUnlocked ? `Fase ${st}, ${GROWTH_STAGE_META[st].name}` : `Fase ${st}, terkunci`}
                         onClick={() => setShopStageFilter(st)}
-                      >
-                        {!isUnlocked && <CozyIcon name="lock_cozy" size={14} />}
-                        Fase {st}
-                      </FilterChip>
+                        label={`Fase ${st}`}
+                        sub={isUnlocked ? GROWTH_STAGE_META[st].name : "Terkunci"}
+                        art={<StageArt stage={st} locked={!isUnlocked} />}
+                      />
                     );
                   })}
-                </ChipScroller>
+                </CardScroller>
               </div>
               )}
 
@@ -1127,43 +1038,21 @@ function PetsAndBoutiqueContent() {
                 <span className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#7A6E65]">
                   Kategori
                 </span>
-                <ChipScroller label="Filter slot Butik" watch={shopSlotFilter}>
-                  <FilterChip
-                    size="sm"
-                    tone="taro"
-                    active={shopSlotFilter === "all"}
-                    onClick={() => setShopSlotFilter("all")}
-                  >
-                    <GlyphIcon name="grid" size={14} /> Semua
-                  </FilterChip>
-                  {ACCESSORY_SLOTS.map((slot) => (
-                    <FilterChip
+                <CardScroller label="kategori Butik" watch={shopSlotFilter}>
+                  <MenuCard active={shopSlotFilter === "all"} onClick={() => setShopSlotFilter("all")} label="Semua" art={<SlotArt slot="all" />} />
+                  {ACCESSORY_SLOTS.map((slot, i) => (
+                    <MenuCard
                       key={slot}
-                      size="sm"
-                      tone="taro"
+                      index={i + 1}
                       active={shopSlotFilter === slot}
                       onClick={() => setShopSlotFilter(slot)}
-                    >
-                      <GlyphIcon name={SLOT_GLYPH[slot]} size={14} /> {SLOT_LABEL[slot]}
-                    </FilterChip>
+                      label={SLOT_LABEL[slot]}
+                      art={<SlotArt slot={slot} />}
+                    />
                   ))}
-                  <FilterChip
-                    size="sm"
-                    tone="taro"
-                    active={shopSlotFilter === "badge"}
-                    onClick={() => setShopSlotFilter("badge")}
-                  >
-                    <GlyphIcon name="crown" size={14} /> Gelar & Latar
-                  </FilterChip>
-                  <FilterChip
-                    size="sm"
-                    tone="sky"
-                    active={shopSlotFilter === "shield"}
-                    onClick={() => setShopSlotFilter("shield")}
-                  >
-                    <CozyIcon name="ice_shield" size={16} /> Pelindung Streak
-                  </FilterChip>
-                </ChipScroller>
+                  <MenuCard index={8} active={shopSlotFilter === "badge"} onClick={() => setShopSlotFilter("badge")} label="Gelar & Latar" art={<SlotArt slot="badge" />} />
+                  <MenuCard index={9} active={shopSlotFilter === "shield"} onClick={() => setShopSlotFilter("shield")} label="Pelindung Streak" art={<SlotArt slot="shield" />} />
+                </CardScroller>
               </div>
 
               {shopSlotFilter === "badge" ? (
@@ -1182,13 +1071,10 @@ function PetsAndBoutiqueContent() {
                 <ShieldTeaser freeLeft={shieldFreeLeft} total={shieldTotal} onOpen={() => setShopSlotFilter("shield")} />
               )}
 
-              {/* Filter gaya */}
-              <GenderChips value={genderFilter} onChange={setGenderFilter} />
-
               {shopAccessoryItems.length === 0 ? (
                 <div className="p-6 rounded-3xl bg-[#F7F3EB] border-2 border-dashed border-[#D4C9B4] text-center space-y-1">
                   <p className="font-display text-sm font-extrabold text-[#3D352E]">Belum ada item di filter ini.</p>
-                  <p className="text-xs font-bold text-[#7A6E65]">Coba ganti fase, kategori, atau gaya. Item Eksklusif Jalur Kas hanya didapat dari Peti Harta.</p>
+                  <p className="text-xs font-bold text-[#7A6E65]">Coba ganti fase atau kategori. Item Eksklusif Jalur Kas hanya didapat dari Peti Harta.</p>
                 </div>
               ) : (
                 <>

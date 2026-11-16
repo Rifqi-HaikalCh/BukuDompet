@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { getEngine, retryBind, useBindState, useSyncSnapshot, type BindState } from "@/lib/sync/client";
+import { useBukuDompetStore } from "@/store/useBukuDompetStore";
+import { useFocusMode } from "@/lib/ui-focus";
 import { cn } from "@/lib/utils";
 
 /* Glyph SVG kustom (gaya garis membulat, selaras ikon aplikasi) */
@@ -110,6 +113,11 @@ function describe(s: ReturnType<typeof useSyncSnapshot>, b: BindState): { tone: 
 /**
  * Indikator penyimpanan: pengguna selalu tahu apakah catatannya sudah ada di server atau masih menunggu.
  * Inilah yang mencegah "terlihat tersimpan padahal belum".
+ *
+ * V6, supaya tidak menghalangi anak:
+ * - Mode fokus (sedang bermain game / menulis cerita): indikator disembunyikan sepenuhnya.
+ * - Akun Anak SD: di dalam ruang (Cerita, Games, Pet, ...) indikator hanya muncul bila ada MASALAH (offline,
+ *   gagal simpan), itu pun sebagai ikon kecil tanpa teks. Status lengkap tetap bisa dibuka di Portal (/app).
  */
 export function SyncStatusPill() {
   const snap = useSyncSnapshot();
@@ -117,6 +125,9 @@ export function SyncStatusPill() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const focus = useFocusMode();
+  const pathname = usePathname();
+  const isKid = useBukuDompetStore((st) => st.currentRole === "schoolchild");
 
   useEffect(() => {
     if (!open) return;
@@ -134,7 +145,11 @@ export function SyncStatusPill() {
 
   if (!snap.ready && bind.status !== "unbound") return null;
   const d = describe(snap, bind);
-  const compact = d.tone === "ok" && !open;
+  if (focus) return null;
+  // Anak SD di dalam ruang: diam selama semuanya baik-baik saja.
+  const quiet = isKid && pathname !== "/app";
+  if (quiet && !open && (d.tone === "ok" || d.tone === "work")) return null;
+  const compact = (d.tone === "ok" || quiet) && !open;
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     try {

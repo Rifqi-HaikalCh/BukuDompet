@@ -17,7 +17,8 @@ import { localDateStr } from "@/lib/dates";
 import { SELF_CONTROL_TITLE_ID } from "@/lib/badge-catalog";
 import type { TransactionRecord } from "@/lib/spending-detective";
 import { applyBudgetChange, budgetChangeWarning, defaultBudgetFor, validateBudgetInput, type BudgetInput, type BudgetWarning } from "@/lib/finance/budget";
-import { cycleStartOf } from "@/lib/finance/cycle";
+import { cycleEndOf } from "@/lib/finance/cycle";
+import { normalizeSkin } from "@/lib/skins";
 import { buildFinanceContext, type FinanceContext } from "@/lib/finance/context";
 import { buildClosing, computeClosingFigures, isCycleClosed, splitSurplus, type ClosingFigures } from "@/lib/finance/closing";
 import { buildGrantRequest, approveGrant, rejectGrant, settleGrant, validateGrantInput } from "@/lib/finance/grants";
@@ -137,6 +138,8 @@ export interface FinanceState {
   /** Anak membuka dompet: via rekomendasi sistem atau manual. Disimpan sebagai dokumen `sub_wallets`. */
   openWallets: (userId: string, via: OpenVia, items: PlanItem[]) => Res & { opened?: number };
   archiveWallet: (userId: string, walletId: string) => Res;
+  /** V5.7: pemilik memilih karakter dan warna latar dompetnya. */
+  setWalletSkin: (userId: string, walletId: string, skin: { character: string; bg: string }) => Res;
   allocate: (userId: string, walletId: string, delta: number) => Res;
   autoSplit: (userId: string) => Res;
   transferBalance: (userId: string, fromId: string, toId: string, amount: number, reason: string) => Res;
@@ -294,13 +297,23 @@ export const useFinanceStore = create<FinanceState>()(
       /* ───── anggaran ───── */
 
       saveBudgetConfig: (userId, input, opts) => {
-        if (!isSupervisor()) return fail("Hanya Supervisor yang bisa mengatur anggaran anak.");
+        // V5.7: pemilik akun boleh mengatur anggaran & target tabungan miliknya sendiri. Tanggal siklus dan kebijakan
+        // sisa uang tetap hak Supervisor (ditegakkan juga oleh server, lihat migrasi 008).
+        const a = actor();
+        const ownerSelf = isChildRole(a.role) && a.id === userId;
+        if (!isSupervisor() && !ownerSelf) return fail("Anggaran hanya bisa diatur pemilik akun atau Supervisor.");
         const v = validateBudgetInput(input);
         if (!v.ok) return { ...fail(Object.values(v.errors)[0] ?? "Data anggaran belum benar."), errors: v.errors as Record<string, string> };
         const prof = main.getState().profiles.find((p) => p.id === userId);
         if (!prof || !isChildRole(prof.role)) return fail("Akun anak tidak ditemukan.");
         const st = get();
         const ctx = contextFor(st, userId);
+        if (!isSupervisor()) {
+          if (ctx.budget.hasPendingChange) return fail("Supervisor sudah menjadwalkan perubahan anggaran untuk bulan depan. Tunggu sampai berlaku, lalu atur lagi.");
+          if (input.cycleStartDay !== ctx.budget.cycleStartDay || input.rolloverPolicy !== ctx.budget.rolloverPolicy) {
+            return fail("Tanggal siklus dan kebijakan sisa uang hanya bisa diubah Supervisor.");
+          }
+        }
         const warning = budgetChangeWarning({ scope: input.effectiveScope, newBudget: input.monthlyBudget, spentThisCycle: ctx.totals.ownSpent });
         if (warning && !opts?.acknowledged) return { ...fail(warning.message), warning };
         const cfg = applyBudgetChange(st.budgetConfigs.find((c) => c.userId === userId), input, {
@@ -321,10 +334,11 @@ export const useFinanceStore = create<FinanceState>()(
         const prof = m.profiles.find((p) => p.id === userId);
         if (!prof) return;
         const ctx = contextFor(get(), userId);
-        if (prof.monthly_budget_target === ctx.budget.monthlyBudget && prof.monthly_saving_target === ctx.budget.mandatorySavingsTarget) return;
+        const weeklyNow = ctx.budget.incomeMode === "weekly" ? ctx.budget.weeklyAmount : undefined;
+        if (prof.monthly_budget_target === ctx.budget.monthlyBudget && prof.monthly_saving_target === ctx.budget.mandatorySavingsTarget && prof.weekly_income_amount === weeklyNow) return;
         main.setState({
           profiles: m.profiles.map((p) =>
-            p.id === userId ? { ...p, monthly_budget_target: ctx.budget.monthlyBudget, monthly_saving_target: ctx.budget.mandatorySavingsTarget } : p,
+            p.id === userId ? { ...p, monthly_budget_target: ctx.budget.monthlyBudget, monthly_saving_target: ctx.budget.mandatorySavingsTarget, weekly_income_amount: weeklyNow } : p,
           ),
         });
       },
@@ -342,7 +356,7 @@ export const useFinanceStore = create<FinanceState>()(
         const st = get();
         const ctx = contextFor(st, userId);
         const t = nowIso();
-        const mandatory = ctx.budget.mandatorySavingsTarget;
+        const mandatory = ctx.mandatoryNow;
         let wallets = st.subWallets;
         // Dompet dibuat HANYA lewat `openWallets` (pilihan anak). Di sini cukup menyesuaikan yang sudah ada.
         if (!wallets.some((w) => w.userId === userId)) {
@@ -371,7 +385,7 @@ export const useFinanceStore = create<FinanceState>()(
           items,
           via,
           cycleKey: ctx.cycle.key,
-          mandatory: ctx.budget.mandatorySavingsTarget,
+          mandatory: ctx.mandatoryNow,
           existing: st.subWallets,
           byId: a.id,
           nowIso: t,
@@ -396,13 +410,22 @@ export const useFinanceStore = create<FinanceState>()(
         return ok("Dompet diarsipkan. Alokasinya kembali ke uang yang belum dibagi.");
       },
 
+      setWalletSkin: (userId, walletId, skin) => {
+        if (actor().id !== userId) return fail("Tampilan dompet hanya bisa diganti pemilik akun.");
+        const st = get();
+        const w = st.subWallets.find((x) => x.id === walletId && x.userId === userId);
+        if (!w) return fail("Dompet tidak ditemukan.");
+        set({ subWallets: st.subWallets.map((x) => (x.id === walletId ? { ...x, skin: normalizeSkin("wallet", skin), updatedAt: nowIso() } : x)) });
+        return ok("Tampilan dompet diganti.");
+      },
+
       allocate: (userId, walletId, delta) => {
         const st = get();
         const ctx = contextFor(st, userId);
         const w = ctx.wallets.find((x) => x.id === walletId);
         const r = allocateToWallet(st.subWallets, walletId, Math.round(delta), {
           monthlyCash: ctx.monthlyCash,
-          mandatorySavingsTarget: ctx.budget.mandatorySavingsTarget,
+          mandatorySavingsTarget: ctx.mandatoryNow,
           cycleKey: ctx.cycle.key,
           nowIso: nowIso(),
           balance: w?.balance,
@@ -562,10 +585,11 @@ export const useFinanceStore = create<FinanceState>()(
         const today = localDateStr();
         const base = contextFor(st, userId, today);
         const key = cycleKey ?? base.cycle.key;
-        const probe = key === base.cycle.key ? today : cycleStartOf(key, base.budget.cycleStartDay);
+        // siklus yang sudah lewat dibaca pada hari TERAKHIR-nya supaya seluruh uang (termasuk minggu-minggu mingguan) terhitung
+        const probe = key === base.cycle.key ? today : cycleEndOf(key, base.budget.cycleStartDay);
         const ctx = key === base.cycle.key ? base : contextFor(st, userId, probe);
         const figures = computeClosingFigures({
-          monthlyCash: ctx.monthlyCash,
+          monthlyCash: ctx.monthlyCashFull,
           mandatorySavingsTarget: ctx.budget.mandatorySavingsTarget,
           ownSpent: ctx.totals.ownSpent,
           savedInCycle: ctx.totals.saved,
@@ -574,7 +598,7 @@ export const useFinanceStore = create<FinanceState>()(
           cycleKey: key,
           alreadyClosed: isCycleClosed(st.monthlyClosings, userId, key),
           policy: ctx.budget.rolloverPolicy,
-          monthlyCash: ctx.monthlyCash,
+          monthlyCash: ctx.monthlyCashFull,
           mandatorySavingsTarget: ctx.budget.mandatorySavingsTarget,
           ownSpent: ctx.totals.ownSpent,
           savedInCycle: ctx.totals.saved,

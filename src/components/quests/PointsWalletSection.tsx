@@ -8,6 +8,7 @@
  * - Ponsel: satu kolom, form dulu lalu riwayat.
  * Pesan hasil aksi tampil sebagai notifikasi pojok kanan-bawah.
  */
+import { GroupedNumberInput } from "@/components/ui/MoneyInput";
 import React, { useMemo, useState } from "react";
 import { useBukuDompetStore, type ProfileData, type PointRedemptionRecord } from "@/store/useBukuDompetStore";
 import { CozyIcon } from "@/components/illustrations/CozyIcons";
@@ -142,14 +143,10 @@ export function PointsWalletSection({ profile }: { profile: ProfileData }) {
               <label htmlFor="cashout-points" className="block text-xs font-display font-extrabold text-[#3D352E] mb-1">
                 Jumlah Poin (minimal {MIN_CASHOUT.toLocaleString("id-ID")})
               </label>
-              <input
+              <GroupedNumberInput
                 id="cashout-points"
-                type="number"
-                inputMode="numeric"
-                min={MIN_CASHOUT}
-                max={Math.max(MIN_CASHOUT, profile.points_balance)}
                 value={pointsToRedeem}
-                onChange={(e) => setPointsToRedeem(e.target.value)}
+                onChange={setPointsToRedeem}
                 className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#E6DFD2] bg-white font-display font-extrabold tabular-nums text-base"
               />
               <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Pilihan nominal cepat">

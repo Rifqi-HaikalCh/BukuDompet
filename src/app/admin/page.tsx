@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/MoneyInput";
 import { GlyphInline } from "@/components/illustrations/GlyphIcons";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
@@ -550,10 +551,9 @@ function AdminCommandCenter() {
                       <label className="block text-[11px] font-display font-extrabold uppercase text-[#7A6E65] mb-1">
                         Target Budget Bulanan Awal (Rp)
                       </label>
-                      <input
-                        type="number"
+                      <GroupedNumberInput
                         value={newBudgetTarget}
-                        onChange={(e) => setNewBudgetTarget(e.target.value)}
+                        onChange={setNewBudgetTarget}
                         className="w-full px-3 py-2 rounded-xl border-2 border-[#E6DFD2] bg-white font-display tabular-nums text-xs sm:text-sm font-extrabold text-[#3D352E]"
                       />
                     </div>
@@ -561,11 +561,9 @@ function AdminCommandCenter() {
                       <label className="block text-[11px] font-display font-extrabold uppercase text-[#7A6E65] mb-1">
                         Target Tabungan Wajib Awal (Rp)
                       </label>
-                      <input
-                        type="number"
-                        min={0}
+                      <GroupedNumberInput
                         value={newSavingTarget}
-                        onChange={(e) => setNewSavingTarget(e.target.value)}
+                        onChange={setNewSavingTarget}
                         className="w-full px-3 py-2 rounded-xl border-2 border-[#E6DFD2] bg-white font-display tabular-nums text-xs sm:text-sm font-extrabold text-[#3D352E]"
                       />
                     </div>
@@ -995,10 +993,9 @@ function AdminCommandCenter() {
                   <span className="text-xs font-display font-extrabold text-[#7A6E65]">
                     Hadiah Poin (Rp):
                   </span>
-                  <input
-                    type="number"
+                  <GroupedNumberInput
                     value={missionPoints}
-                    onChange={(e) => setMissionPoints(e.target.value)}
+                    onChange={setMissionPoints}
                     className="w-32 px-3 py-1.5 rounded-xl border-2 border-[#E6DFD2] bg-[#FFFDF9] font-display font-extrabold tabular-nums text-sm"
                   />
                 </div>

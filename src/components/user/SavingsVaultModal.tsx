@@ -7,7 +7,8 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { Plus, Trash2, Target } from "@/components/illustrations/UiGlyphs";
 import { useBukuDompetStore, isChildRole, type ProfileData } from "@/store/useBukuDompetStore";
 import { useFamilyStore } from "@/store/useFamilyStore";
-import { PiggyVaultIllustration } from "@/components/illustrations/DetectiveAndStoryAssets";
+import { PiggyCharacter, SkinPickerSheet, SkinStage } from "@/components/wallet/CharacterSkins";
+import { normalizeSkin } from "@/lib/skins";
 import { CozySheet } from "@/components/ui/CozySheet";
 import { VaultDipCard } from "@/components/user/FinanceHabitCards";
 import { TactileButton, CozyCard, ChunkyProgressBar, RollingNumber, formatRupiah } from "@/components/ui/CozyPrimitives";
@@ -46,6 +47,8 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
   const goals = useFamilyStore((s) => s.goals);
   const createGoal = useFamilyStore((s) => s.createGoal);
   const removeGoal = useFamilyStore((s) => s.removeGoal);
+  const setGoalSkin = useFamilyStore((s) => s.setGoalSkin);
+  const [skinOpen, setSkinOpen] = useState(false);
   const depositToGoal = useFamilyStore((s) => s.depositToGoal);
 
   const myGoals = useMemo(
@@ -146,9 +149,9 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
       <div className="grid grid-cols-1 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-4 items-start min-w-0">
         {/* Kiri: celengan babi + ringkasan impian */}
         <CozyCard tone="white" className="space-y-3 min-w-0">
-          <div className="relative rounded-2xl bg-[#FFF3EE] border-2 border-[#FFE0D8] px-3 pt-4 pb-2 overflow-hidden">
+          <SkinStage bg={goal?.skin ? normalizeSkin("piggy", goal.skin).bg : "sakura"} className="relative px-3 pt-12 pb-2">
             <div className="relative w-full max-w-[250px] mx-auto">
-              <PiggyVaultIllustration progressPercent={goal ? pct : 0} isShaking={shaking} className="w-full h-auto" />
+              <PiggyCharacter character={normalizeSkin("piggy", goal?.skin).character} pct={goal ? pct : 0} shaking={shaking} className="w-full h-auto" />
               {/* Koin jatuh masuk celengan */}
               <MotionConfig reducedMotion="user">
                 <AnimatePresence>
@@ -169,7 +172,28 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
                 </AnimatePresence>
               </MotionConfig>
             </div>
-          </div>
+          </SkinStage>
+
+          {goal && (
+            <button
+              type="button"
+              onClick={() => setSkinOpen(true)}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-[#F7F3EB] border-2 border-[#E6DFD2] border-b-[3px] border-b-[#D4C9B4] font-display text-xs font-extrabold text-[#3D352E] cursor-pointer hover:bg-white"
+            >
+              <GlyphInline name="wand" /> Ganti karakter &amp; warna latar celengan
+            </button>
+          )}
+          {goal && (
+            <SkinPickerSheet
+              open={skinOpen}
+              onOpenChange={setSkinOpen}
+              kind="piggy"
+              title={goal.name}
+              value={goal.skin}
+              pct={pct}
+              onSave={(skin) => setGoalSkin(goal.id, skin)}
+            />
+          )}
 
           {goal ? (
             <div className="space-y-2.5">

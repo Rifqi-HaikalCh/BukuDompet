@@ -157,7 +157,7 @@ function Composer({ viewer }: { viewer: ProfileData }) {
 
 /* ───────────────────────── Siaran "belum mencatat" ───────────────────────── */
 
-function PendingBroadcasts({ viewer }: { viewer: ProfileData }) {
+export function PendingBroadcasts({ viewer }: { viewer: ProfileData }) {
   const profiles = useBukuDompetStore((s) => s.profiles);
   const transactions = useBukuDompetStore((s) => s.transactions);
   const stories = useFamilyStore((s) => s.stories);
@@ -209,7 +209,7 @@ function PendingBroadcasts({ viewer }: { viewer: ProfileData }) {
 }
 
 /** Pengingat dari anggota keluarga untuk pemilik akun (hari ini). */
-function IncomingReminders({ viewer }: { viewer: ProfileData }) {
+export function IncomingReminders({ viewer }: { viewer: ProfileData }) {
   const profiles = useBukuDompetStore((s) => s.profiles);
   const reminders = useFamilyStore((s) => s.reminders);
   const today = localDateStr();
@@ -482,13 +482,14 @@ function PostCard({ post, viewer }: { post: FeedPost; viewer: ProfileData }) {
 
 /* ───────────────────────── Feed ───────────────────────── */
 
-export function FamilyFeed({ viewer }: { viewer: ProfileData }) {
+/** `showAlerts` (bawaan true) menampilkan pengingat & siaran "belum mencatat" di atas feed. Ruang Postingan V5.7 memindahkannya ke halaman Notifikasi. */
+export function FamilyFeed({ viewer, showAlerts = true }: { viewer: ProfileData; showAlerts?: boolean }) {
   const posts = useFamilyStore((s) => s.feedPosts);
   return (
     <div className="space-y-4 min-w-0">
-      <IncomingReminders viewer={viewer} />
+      {showAlerts && <IncomingReminders viewer={viewer} />}
       <Composer viewer={viewer} />
-      <PendingBroadcasts viewer={viewer} />
+      {showAlerts && <PendingBroadcasts viewer={viewer} />}
       {posts.length === 0 ? (
         <div className="p-8 rounded-3xl bg-[#F7F3EB] border-2 border-dashed border-[#D4C9B4] text-center space-y-1">
           <p className="font-display text-base font-extrabold text-[#3D352E]">Beranda masih sepi</p>

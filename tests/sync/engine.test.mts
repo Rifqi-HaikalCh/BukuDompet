@@ -341,15 +341,25 @@ await t("pemasukan terverifikasi dikunci: anak tidak bisa mengubah nominalnya", 
   await kid.engine.syncNow();
   assert.equal((await serverDoc("transactions", "v56-lock"))?.data.total_amount, 100000);
 });
-await t("anggaran hanya diatur Supervisor: push anak ke budget_configs ditolak, Supervisor diterima", async () => {
+await t("anggaran (migrasi 008): pemilik boleh ubah anggaran & tabungan sendiri, tetapi tidak tanggal siklus/kebijakan; Supervisor bebas", async () => {
   const kid = device(TIARA, "user"), sv = device(SV, "supervisor");
   const cfg = (extra: Doc = {}): Doc => ({ id: `bc-${TIARA}`, userId: TIARA, monthlyBudget: 1000000, mandatorySavingsTarget: 200000, cycleStartDay: 1, rolloverPolicy: "split_choice", updatedAt: "2026-11-09T05:00:00Z", ...extra });
-  kid.cols.budget_configs.set(`bc-${TIARA}`, cfg({ monthlyBudget: 9000000 }));
+  // tanggal siklus diubah anak → ditolak
+  kid.cols.budget_configs.set(`bc-${TIARA}`, cfg({ cycleStartDay: 15 }));
   await kid.engine.syncNow();
-  assert.equal((await serverDoc("budget_configs", `bc-${TIARA}`))?.deleted ?? true, true, "anak ditolak");
-  sv.cols.budget_configs.set(`bc-${TIARA}`, cfg());
+  assert.equal((await serverDoc("budget_configs", `bc-${TIARA}`))?.deleted ?? true, true, "tanggal siklus oleh anak ditolak");
+  // tabungan >= anggaran → ditolak
+  kid.cols.budget_configs.set(`bc-${TIARA}`, cfg({ mandatorySavingsTarget: 1000000 }));
+  await kid.engine.syncNow();
+  assert.equal((await serverDoc("budget_configs", `bc-${TIARA}`))?.deleted ?? true, true, "nilai tak masuk akal ditolak");
+  // anggaran & tabungan sendiri dengan siklus/kebijakan bawaan → diterima
+  kid.cols.budget_configs.set(`bc-${TIARA}`, cfg({ monthlyBudget: 2000000, mandatorySavingsTarget: 400000, updatedAt: "2026-11-09T06:00:00Z" }));
+  await kid.engine.syncNow();
+  assert.equal((await serverDoc("budget_configs", `bc-${TIARA}`))?.data.monthlyBudget, 2000000, "anak boleh ubah targetnya sendiri");
+  // Supervisor tetap boleh mengubah apa saja
+  sv.cols.budget_configs.set(`bc-${TIARA}`, cfg({ monthlyBudget: 1500000, cycleStartDay: 5, updatedAt: "2026-11-09T07:00:00Z" }));
   await sv.engine.syncNow();
-  assert.equal((await serverDoc("budget_configs", `bc-${TIARA}`))?.data.monthlyBudget, 1000000);
+  assert.equal((await serverDoc("budget_configs", `bc-${TIARA}`))?.data.cycleStartDay, 5);
 });
 await t("dompet (V5.6.1, migrasi 007): Supervisor tidak bisa mengubah dompet biasa anak, tetapi bisa mencairkan dompet hibah", async () => {
   const kid = device(TIARA, "user"), sv = device(SV, "supervisor");

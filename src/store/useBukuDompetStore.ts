@@ -25,7 +25,7 @@ import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
 } from "@/lib/spending-detective";
-import { transactionLockReason, rewardLedgerKey, TX_TITLE_MAX } from "@/lib/transaction-rules";
+import { transactionLockReason, rewardLedgerKey, resolveRecordDate, TX_TITLE_MAX } from "@/lib/transaction-rules";
 import { pickPathDropItem } from "@/lib/path-drop";
 import { localDateStr } from "@/lib/dates";
 import { evaluateStreakContinuity, nextStreakOnRecord } from "@/lib/streak";
@@ -111,6 +111,8 @@ export interface ProfileData {
   last_daily_claim_date?: string;
   monthly_budget_target: number;
   monthly_saving_target: number;
+  /** Uang per minggu bila anak menerima uang mingguan (cermin dari konfigurasi anggaran). */
+  weekly_income_amount?: number;
   /** Versi 5.0: Mode Streak Padam. true = streak putus, seluruh aplikasi bersuasana dingin. */
   isColdStreakMode?: boolean;
   /** Tanggal terakhir streak menjadi 0 (untuk pesan pengingat). */
@@ -467,6 +469,8 @@ interface BukuDompetState {
 
   // Modals & Drawers
   isTransactionDrawerOpen: boolean;
+  /** Tanggal awal yang dipilih dari kalender saat membuka Catat Kas (V5.9). null = hari ini. */
+  transactionDrawerDate: string | null;
   isCashoutModalOpen: boolean;
   isStreakCalendarOpen: boolean;
   /** Versi 5.0: modal Tulis Cerita (Anak SD) & Catat Tabungan. */
@@ -561,7 +565,7 @@ interface BukuDompetState {
   toggleSupervisorAssignment: (supervisorId: string, userId: string) => void;
 
   // UI Modal Actions
-  setTransactionDrawerOpen: (open: boolean) => void;
+  setTransactionDrawerOpen: (open: boolean, date?: string | null) => void;
   setCashoutModalOpen: (open: boolean) => void;
   setStreakCalendarOpen: (open: boolean) => void;
   setStoryModalOpen: (open: boolean) => void;
@@ -620,6 +624,8 @@ interface BukuDompetState {
     xpEarned: number;
     isCombo: boolean;
     dailyCapReached: boolean;
+    /** true bila catatan diisi untuk tanggal yang sudah lewat (tanpa poin/XP/streak). */
+    backdated?: boolean;
   };
 
   /**
@@ -772,6 +778,7 @@ export const useBukuDompetStore = create<BukuDompetState>()(
       deletedRewardLedger: {},
       isProudComboActive: false,
       isTransactionDrawerOpen: false,
+      transactionDrawerDate: null,
       isCashoutModalOpen: false,
       isStreakCalendarOpen: false,
       isStoryModalOpen: false,
@@ -1327,8 +1334,8 @@ export const useBukuDompetStore = create<BukuDompetState>()(
         });
       },
 
-      setTransactionDrawerOpen: (open) =>
-        set({ isTransactionDrawerOpen: open }),
+      setTransactionDrawerOpen: (open, date) =>
+        set({ isTransactionDrawerOpen: open, transactionDrawerDate: open ? date ?? null : null }),
 
       setCashoutModalOpen: (open) => set({ isCashoutModalOpen: open }),
 
@@ -1680,7 +1687,8 @@ export const useBukuDompetStore = create<BukuDompetState>()(
           targetUser.currentStage
         );
 
-        const rewardPoints = 10;
+        // Anak SD mendapat Poin peti lebih besar.
+        const rewardPoints = targetUser.role === "schoolchild" ? 40 : 10;
         const rewardStageXp = 15;
 
         const growthEval = evaluateGrowthProgression(
@@ -1919,7 +1927,48 @@ export const useBukuDompetStore = create<BukuDompetState>()(
       addTransaction: (payload) => {
         const state = get();
         const userProf = getActiveUserProfile(state);
-        const todayStr = payload.transaction_date || getRelativeDateStr(0);
+        const realToday = getRelativeDateStr(0);
+        const { date: todayStr, backdated } = resolveRecordDate(payload.transaction_date, realToday);
+
+        // Catatan tanggal lampau (V5.7): hanya masuk buku kas. Tidak ada poin, XP, streak, misi, lencana,
+        // dan tidak mengubah hari ke-N Peta Perjalanan, sehingga "lupa catat kemarin" tidak bisa dipakai curang.
+        if (backdated) {
+          const backdatedId = `tx-${Date.now()}`;
+          const backdatedItems: TransactionItem[] = (payload.items || [])
+            .filter((it) => it.item_name.trim() && Number(it.unit_price) > 0)
+            .map((it, idx) => ({
+              id: `item-${Date.now()}-${idx}`,
+              transaction_id: backdatedId,
+              item_name: it.item_name.trim(),
+              quantity: Number(it.quantity) || 1,
+              unit_price: Number(it.unit_price),
+              subtotal: (Number(it.quantity) || 1) * Number(it.unit_price),
+            }));
+          const pastTx: TransactionRecord = {
+            id: backdatedId,
+            user_id: userProf.id,
+            type: payload.type,
+            category: payload.category,
+            need_or_want: payload.need_or_want,
+            title: payload.title.trim() || payload.category,
+            total_amount: Number(payload.total_amount),
+            is_itemized: backdatedItems.length >= 2,
+            points_earned: 0,
+            xp_earned: 0,
+            transaction_date: todayStr,
+            created_at: new Date().toISOString(),
+            items: backdatedItems,
+            backdated: true,
+            ...(payload.walletId ? { walletId: payload.walletId } : {}),
+            ...(payload.isReimbursable ? { isReimbursable: true } : {}),
+            ...(payload.linkedGrantId ? { linkedGrantId: payload.linkedGrantId } : {}),
+            ...(isChildRole(state.currentRole) && payload.type === "income"
+              ? { createdByRole: "child" as const, verificationStatus: "pending_supervisor" as const }
+              : {}),
+          };
+          set({ transactions: [pastTx, ...state.transactions] });
+          return { pointsEarned: 0, xpEarned: 0, isCombo: false, dailyCapReached: false, backdated: true };
+        }
 
         const todayRewardedTxCount =
           state.transactions.filter(

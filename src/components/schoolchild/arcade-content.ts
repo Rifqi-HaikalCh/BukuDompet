@@ -9,13 +9,21 @@
  */
 import { hashString, mulberry32, seededShuffle } from "@/lib/quest-engine";
 import type { AnimalId, BiomeGlyphId } from "@/components/illustrations/GlyphCreatures";
+import type { EmotionKey } from "@/components/illustrations/DetectiveAndStoryAssets";
 import { BANK_EXTRAS, type LevelExtras, type Raw } from "./arcade-bank";
+import { FLAT_BANKS, GENERATORS, roundsFor, type ShapeId } from "./arcade-generators";
 
 /* ───────────────────────── Tipe ───────────────────────── */
 
 export type ChoiceVisual =
   | { kind: "clock"; hour: number; minute: number }
-  | { kind: "silhouette"; animal: AnimalId };
+  | { kind: "silhouette"; animal: AnimalId }
+  /** Deretan hewan (untuk menghitung, pola, atau satu hewan). `hideLast` menyembunyikan anggota terakhir. */
+  | { kind: "animals"; items: AnimalId[]; hideLast?: boolean }
+  | { kind: "shape"; shape: ShapeId }
+  | { kind: "emotion"; emotion: EmotionKey }
+  /** Kata sebagai ubin huruf ("_" = kosong); `plain` = tampil sebagai teks besar biasa. */
+  | { kind: "word"; text: string; plain?: boolean };
 
 export interface ChoiceItem {
   id: string;
@@ -32,13 +40,12 @@ export interface ChoiceItem {
 export interface BuildCtx {
   /** Benih dasar sesi (tanpa cursor). */
   seed: string;
-  /** Level kesulitan 1..5. */
+  /** Level 1..10 (dua level per tingkat isi; level genap berisi 6 soal). */
   level: number;
   /** Nomor putaran bank soal pada level ini (naik tiap ronde baru). */
   cursor: number;
 }
 
-export const ROUNDS = 5;
 
 /** Ambil `n` anggota berurutan dari kolam yang diacak; tiap putaran penuh kolam diacak ulang. */
 function pickWindow<T>(pool: readonly T[], seed: string, cursor: number, n: number): T[] {
@@ -63,7 +70,7 @@ function pickWindow<T>(pool: readonly T[], seed: string, cursor: number, n: numb
 }
 
 function fromRaw(modeId: string, raws: readonly Raw[], ctx: BuildCtx): ChoiceItem[] {
-  return pickWindow(raws, ctx.seed, ctx.cursor, ROUNDS).map((r, i) => {
+  return pickWindow(raws, ctx.seed, ctx.cursor, roundsFor(ctx.level)).map((r, i) => {
     const [prompt, answer, ...wrong] = r;
     const options = seededShuffle([answer, ...wrong], `${ctx.seed}|c${ctx.cursor}|opt|${i}`);
     return {
@@ -263,13 +270,19 @@ function tiered(modeId: string, base: readonly Raw[]): readonly (readonly Raw[])
   ];
 }
 
+/** Bank datar (urut mudah ke sulit) dibagi rata menjadi 5 tingkat isi. */
+function flatTiers(list: readonly Raw[]): readonly (readonly Raw[])[] {
+  const per = Math.ceil(list.length / 5);
+  return [0, 1, 2, 3, 4].map((k) => list.slice(k * per, (k + 1) * per));
+}
 
 /* ───────────────────────── Pembangun soal ───────────────────────── */
 
 const formatRp = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const rint = (rand: () => number, min: number, max: number) => min + Math.floor(rand() * (max - min + 1));
-const clampLv = (l: number) => Math.min(5, Math.max(1, Math.floor(l) || 1));
+/** Tingkat isi 1..5 dari level 1..10 (level 1-2 = tingkat 1, ..., level 9-10 = tingkat 5). */
+const clampLv = (l: number) => Math.min(5, Math.max(1, Math.ceil((Math.floor(l) || 1) / 2)));
 
 /** Tiga pengecoh angka unik yang dekat dengan jawaban benar. */
 function numericOptions(answer: number, rand: () => number, steps: number[], fmt: (n: number) => string, min = 0): { options: string[]; answerLabel: string } {
@@ -299,7 +312,7 @@ const SNACKS = ["roti", "susu kotak", "pensil", "penghapus", "jus jeruk", "buku 
 function buildChange(ctx: BuildCtx): ChoiceItem[] {
   const rand = mulberry32(hashString(`${ctx.seed}|c${ctx.cursor}`));
   const L = clampLv(ctx.level);
-  return Array.from({ length: ROUNDS }, (_, i) => {
+  return Array.from({ length: roundsFor(ctx.level) }, (_, i) => {
     const id = `m-change-L${L}-${ctx.cursor}-${i}`;
     if (L === 1) {
       const price = rint(rand, 2, 5) * 1000;
@@ -341,7 +354,7 @@ function buildChange(ctx: BuildCtx): ChoiceItem[] {
 function buildTarget(ctx: BuildCtx): ChoiceItem[] {
   const rand = mulberry32(hashString(`${ctx.seed}|c${ctx.cursor}`));
   const L = clampLv(ctx.level);
-  return Array.from({ length: ROUNDS }, (_, i) => {
+  return Array.from({ length: roundsFor(ctx.level) }, (_, i) => {
     const id = `m-target-L${L}-${ctx.cursor}-${i}`;
     if (L === 1) {
       const each = [1000, 2000][rint(rand, 0, 1)];
@@ -374,7 +387,7 @@ function buildTarget(ctx: BuildCtx): ChoiceItem[] {
 function buildSequence(ctx: BuildCtx): ChoiceItem[] {
   const rand = mulberry32(hashString(`${ctx.seed}|c${ctx.cursor}`));
   const L = clampLv(ctx.level);
-  return Array.from({ length: ROUNDS }, (_, i) => {
+  return Array.from({ length: roundsFor(ctx.level) }, (_, i) => {
     const id = `m-sequence-L${L}-${ctx.cursor}-${i}`;
     let terms: number[];
     let next: number;
@@ -450,7 +463,7 @@ function buildClock(ctx: BuildCtx): ChoiceItem[] {
   const rand = mulberry32(hashString(`${ctx.seed}|c${ctx.cursor}`));
   const L = clampLv(ctx.level);
   const minutePool = L === 1 ? [0] : L === 2 ? [0, 30] : L === 3 ? [0, 15, 30, 45] : [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
-  return Array.from({ length: ROUNDS }, (_, i) => {
+  return Array.from({ length: roundsFor(ctx.level) }, (_, i) => {
     const hour = rint(rand, 1, 12);
     const minute = minutePool[rint(rand, 0, minutePool.length - 1)];
     const label = (h: number, m: number) => `${pad2(((h - 1 + 12) % 12) + 1)}.${pad2(m)}`;
@@ -514,7 +527,7 @@ const ANIMAL_HINT: Record<AnimalId, string> = {
 
 function buildSilhouette(ctx: BuildCtx): ChoiceItem[] {
   const L = clampLv(ctx.level);
-  const picked = pickWindow(SILHOUETTES, ctx.seed, ctx.cursor, ROUNDS);
+  const picked = pickWindow(SILHOUETTES, ctx.seed, ctx.cursor, roundsFor(ctx.level));
   const optionCount = L === 1 ? 3 : 4;
   return picked.map((animal, i) => {
     const same = SILHOUETTES.filter((a) => a.name !== animal.name && ANIMAL_GROUP[a.animal] === ANIMAL_GROUP[animal.animal]);
@@ -547,6 +560,7 @@ const RAW_BANK: Record<string, readonly (readonly Raw[])[]> = {
   "e-share": tiered("e-share", SHARE),
   "s-nature": tiered("s-nature", NATURE),
   "s-weekly": tiered("s-weekly", WEEKLY),
+  ...Object.fromEntries(Object.entries(FLAT_BANKS).map(([id, list]) => [id, flatTiers(list)])),
 };
 
 /** Jumlah soal bank per mode & level (untuk statistik/uji). Mode hitungan dibangkitkan sehingga tidak dihitung. */
@@ -555,10 +569,15 @@ export function bankSizes(modeId: string): number[] | null {
   return b ? b.map((l) => l.length) : null;
 }
 
-/** Kolam soal level L = level L ditambah level sebelumnya (pemanasan), supaya kolam cukup besar. */
+/**
+ * Kolam soal: level ganjil = tingkat ini + tingkat sebelumnya (pemanasan); level genap = tingkat ini + tingkat
+ * berikutnya (mengintip yang lebih sulit). Jadi dua level dalam satu tingkat tetap terasa berbeda.
+ */
 function poolFor(bank: readonly (readonly Raw[])[], level: number): Raw[] {
-  const L = clampLv(level);
-  return [...(L > 1 ? bank[L - 2] : []), ...bank[L - 1]];
+  const t = clampLv(level);
+  const even = Math.floor(level) % 2 === 0;
+  const other = even ? (t < 5 ? bank[t] : bank[t - 2]) : t > 1 ? bank[t - 2] : [];
+  return [...other, ...bank[t - 1]];
 }
 
 /** Soal pilihan ganda untuk mode `choice` / `numeric` / `clock` / `silhouette`. */
@@ -575,6 +594,8 @@ export function buildChoiceItems(modeId: string, ctx: BuildCtx): ChoiceItem[] {
     case "s-silhouette":
       return buildSilhouette(ctx);
     default: {
+      const generated = GENERATORS[modeId];
+      if (generated) return generated(ctx);
       const bank = RAW_BANK[modeId];
       return bank ? fromRaw(modeId, poolFor(bank, ctx.level), ctx) : [];
     }

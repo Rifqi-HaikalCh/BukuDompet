@@ -7,7 +7,6 @@ import {
   SLOT_LABEL,
   ACCESSORY_SLOTS,
   ACCESSORY_BY_ID,
-  ACCESSORY_GENDER_LABEL,
   type AccessoryItem,
   type AccessorySlot,
   type GrowthStage,
@@ -199,11 +198,6 @@ export function ItemDetailModal({
             >
               Fase {item.stageRequirement}: {stageMeta.name}
             </span>
-            {!locked && (
-              <span className="px-2.5 py-0.5 rounded-lg bg-[#F7F3EB] border border-[#E6DFD2] text-[11px] font-display font-extrabold text-[#6B5F56]">
-                {ACCESSORY_GENDER_LABEL[item.gender]}
-              </span>
-            )}
             {item.source === "path_drop" ? (
               <span className="px-2.5 py-0.5 rounded-lg bg-[#FFFBEB] border border-[#FDE08D] text-[11px] font-display font-extrabold text-[#4A3500] inline-flex items-center gap-1">
                 <CozyIcon name="mystery_box" size={14} /> Eksklusif Jalur Kas
@@ -435,7 +429,7 @@ export function EquippedSlotsPanel({ equipped, ownedIds, onToggle, onOpenItem, o
 
       {isEggStage && (slot === "head" || slot === "outfit") && (
         <p className="text-[10px] font-bold text-[#6B5F56] leading-snug">
-          Saat masih Telur Ajaib (Fase 1), hanya topi, properti, aura, dan latar yang terlihat.
+          Saat masih Telur Ajaib (Fase 1), pakaian, rambut, dan hijab belum terlihat.
         </p>
       )}
     </div>

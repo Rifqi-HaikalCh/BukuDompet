@@ -1,20 +1,12 @@
 "use client";
 
 /**
- * /app — Beranda Keluarga (Versi 5.0). Peta perjalanan pindah ke /app/journey.
+ * /app — Portal (V5.7). Kartu besar ke lima ruang: Kas, Chat, Postingan, Pet, Misi.
+ * Beranda Keluarga lama dipecah menjadi /app/postingan (feed), /app/postingan/peringkat dan /app/chat.
  */
 import React from "react";
-import { useBukuDompetStore, isChildRole } from "@/store/useBukuDompetStore";
-import { FamilyHome } from "@/components/family/FamilyHome";
+import { PortalHome } from "@/components/portal/PortalHome";
 
-export default function FamilyHomePage() {
-  const activeProfileId = useBukuDompetStore((s) => s.activeProfileId);
-  const profiles = useBukuDompetStore((s) => s.profiles);
-  const viewer = profiles.find((p) => p.id === activeProfileId && isChildRole(p.role)) ?? profiles.find((p) => isChildRole(p.role));
-  if (!viewer) return null;
-  return (
-    <div className="space-y-6 min-w-0">
-      <FamilyHome viewerId={viewer.id} />
-    </div>
-  );
+export default function PortalPage() {
+  return <PortalHome />;
 }

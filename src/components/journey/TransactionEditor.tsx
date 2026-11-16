@@ -7,6 +7,7 @@
  * Catatan hari sebelumnya, tabungan Celengan, dan pemasukan hasil pencairan Poin dikunci.
  * Poin & XP yang sudah didapat tidak berubah, dan kuota 3 transaksi berpoin per hari tetap terhitung.
  */
+import { GroupedNumberInput } from "@/components/ui/MoneyInput";
 import React, { useRef, useState } from "react";
 import { GlyphIcon } from "@/components/illustrations/GlyphIcons";
 import { CategoryIcon } from "@/components/illustrations/CozyIcons";
@@ -151,14 +152,11 @@ export function TransactionActions({ tx }: { tx: TransactionRecord }) {
             <label htmlFor={`tx-amount-${tx.id}`} className="block text-xs font-display font-extrabold text-[#3D352E] mb-1">
               Nominal (Rp)
             </label>
-            <input
+            <GroupedNumberInput
               id={`tx-amount-${tx.id}`}
-              type="number"
-              inputMode="numeric"
-              min={1}
               value={amount}
               disabled={tx.is_itemized}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={setAmount}
               className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#E6DFD2] bg-white font-display text-base font-extrabold tabular-nums text-[#3D352E] focus:border-[#38B6FF] focus:outline-none disabled:bg-[#F7F3EB] disabled:text-[#7A6E65]"
             />
             {tx.is_itemized && (

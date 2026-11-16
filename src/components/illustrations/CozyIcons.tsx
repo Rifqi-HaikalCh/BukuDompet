@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * CozyIcons — 31 ikon duotone kustom BukuDompet (pengganti Lucide / emoji OS).
+ * CozyIcons — 33 ikon duotone kustom BukuDompet (pengganti Lucide / emoji OS).
  * Gaya: Duolingo × Finch Cozy Pastel. Teknik: Duotone Layered Vector
  *   warna dasar pastel → layer bayangan dalam → highlight kilap krem (#FFFDF7),
  *   semua dibungkus garis tepi hangat #3D352E (round cap & round join).
@@ -66,6 +66,8 @@ export const ICON_NAMES = [
   "wardrobe_costume",
   "boutique_shop",
   "egg_nest",
+  "piggy_bank",
+  "wallet_cozy",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -274,7 +276,7 @@ function Star({
 
 /* ───────────────────────── Animation helper ───────────────────────── */
 
-type LiveKind = "flicker" | "twinkle" | "bob" | "blink" | "wiggle" | "pulse";
+type LiveKind = "flicker" | "twinkle" | "bob" | "blink" | "wiggle" | "pulse" | "breathe";
 
 const LIVE: Record<LiveKind, { animate: TargetAndTransition; d: number }> = {
   flicker: { animate: { scaleY: [1, 1.07, 0.97, 1.05, 1], scaleX: [1, 0.96, 1.03, 0.98, 1] }, d: 1.1 },
@@ -283,6 +285,7 @@ const LIVE: Record<LiveKind, { animate: TargetAndTransition; d: number }> = {
   blink: { animate: { opacity: [1, 0.3, 1] }, d: 0.8 },
   wiggle: { animate: { rotate: [-5, 5, -5] }, d: 1.3 },
   pulse: { animate: { scale: [1, 1.07, 1] }, d: 1.4 },
+  breathe: { animate: { scaleX: [1, 1.035, 1], scaleY: [1, 0.965, 1] }, d: 2.6 },
 };
 
 function Live({
@@ -916,28 +919,94 @@ export function CatIncomeIcon(props: CozyIconProps) {
   );
 }
 
-/** 20. Celengan babi keramik. */
-export function CatSavingIcon(props: CozyIconProps) {
+/* Palet keluarga Mochi (selaras dengan `components/wallet/MochiCharacters.tsx`). */
+const M = {
+  pink: "#F4ACB7",
+  pinkLight: "#FFCAD4",
+  pinkDark: "#E58C9B",
+  snout: "#EE98A6",
+  blush: "#E57A84",
+  clay: "#C86D51",
+  clayLight: "#D9795C",
+  clayDark: "#A45037",
+  forest: "#529463",
+  forestSoft: "#74B484",
+  gold: "#F4B942",
+  goldDark: "#D99B26",
+} as const;
+
+/**
+ * Pipo mini — celengan babi mochi menghadap depan (versi ikon dari `PiggyBankIllustration`).
+ * Dengan `animated`: badan bernapas dan koin di atas celah naik-turun.
+ */
+export function PiggyBankIcon(props: CozyIconProps) {
   return (
     <IconBase {...props}>
-      <path d="M39.6 25.6 Q46 22.4 43.6 28.2 Q42 31.6 45.6 31.4" fill="none" {...O} />
-      <rect x={13} y={35} width={6.4} height={7.4} rx={2.6} fill={C.peach} {...O} />
-      <rect x={28.4} y={35} width={6.4} height={7.4} rx={2.6} fill={C.peach} {...O} />
-      <ellipse cx={23.4} cy={26} rx={16.8} ry={12.6} fill={C.peach} />
-      <path d="M39.4 26.6 C39.2 33.8 32.6 38.6 23.4 38.6 C30.6 36 34 31.6 34 24.6Z" fill={C.peachDark} />
-      <ellipse cx={23.4} cy={26} rx={16.8} ry={12.6} fill="none" {...O3} />
-      <path d="M13 16.6 L12.2 6.6 L21.4 12.4Z" fill={C.peachSoft} {...O} />
-      <ellipse cx={6.6} cy={27.6} rx={5.2} ry={4.4} fill={C.peachSoft} {...O} />
-      <ellipse cx={5} cy={27} rx={1} ry={1.5} fill={INK} />
-      <ellipse cx={8.4} cy={28} rx={1} ry={1.5} fill={INK} />
-      <circle cx={14.6} cy={22.4} r={2.1} fill={INK} />
-      <circle cx={15.2} cy={21.7} r={0.7} fill={C.cream} />
-      <ellipse cx={15.4} cy={30} rx={3.4} ry={2} fill={C.berry} opacity={0.35} />
-      <path d="M20.6 14.4 Q26.6 11.6 32 14.2" fill="none" stroke={INK} strokeWidth={3.4} strokeLinecap="round" />
-      <Hl d="M12.6 20 Q15.4 16.4 19 15.4" w={2} />
-      <Star cx={28.4} cy={27.4} R={3.6} fill={C.honey} shade={C.honeyDark} sw={1.4} />
       <Live on={props.animated} kind="bob">
-        <MiniCoin cx={26.4} cy={6.6} r={4.6} />
+        <MiniCoin cx={24} cy={7.4} r={4.8} />
+      </Live>
+      <Live on={props.animated} kind="breathe" origin="bottom">
+        <path d="M40.6 30 Q46.6 29.4 45 24.6 Q43.6 21.6 41.4 24" fill="none" {...O} />
+        <rect x={10.4} y={36} width={7.6} height={7.4} rx={3.2} fill={M.pinkDark} {...O} />
+        <rect x={30} y={36} width={7.6} height={7.4} rx={3.2} fill={M.pinkDark} {...O} />
+        <path d="M10.4 20.4 C6.4 13.4 9 6.8 15.6 8.2 C20.2 9.4 21.6 14.6 20 19.4Z" fill={M.pinkDark} {...O} />
+        <path d="M37.6 20.4 C41.6 13.4 39 6.8 32.4 8.2 C27.8 9.4 26.4 14.6 28 19.4Z" fill={M.pinkDark} {...O} />
+        <path d="M24 13.4 C35.6 13.4 43.4 19.6 43.4 28.6 C43.4 37 35.4 41 24 41 C12.6 41 4.6 37 4.6 28.6 C4.6 19.6 12.4 13.4 24 13.4Z" fill={M.pink} />
+        <path d="M43 31 C41.4 37.4 34.2 41 24 41 C31.6 39.4 37.6 36.4 39.6 28.6Z" fill={M.pinkDark} opacity={0.7} />
+        <path d="M24 13.4 C35.6 13.4 43.4 19.6 43.4 28.6 C43.4 37 35.4 41 24 41 C12.6 41 4.6 37 4.6 28.6 C4.6 19.6 12.4 13.4 24 13.4Z" fill="none" {...O3} />
+        <path d="M19 17.6 H29" fill="none" stroke={INK} strokeWidth={3.2} strokeLinecap="round" />
+        <Hl d="M9.4 26 Q10.4 20.6 15 18.4" w={2.2} />
+        <ellipse cx={10.6} cy={32.2} rx={3} ry={1.8} fill={M.blush} opacity={0.55} />
+        <ellipse cx={37.4} cy={32.2} rx={3} ry={1.8} fill={M.blush} opacity={0.55} />
+        <circle cx={15.6} cy={26.4} r={2.5} fill={INK} />
+        <circle cx={32.4} cy={26.4} r={2.5} fill={INK} />
+        <circle cx={14.8} cy={25.5} r={0.9} fill={C.cream} />
+        <circle cx={31.6} cy={25.5} r={0.9} fill={C.cream} />
+        <ellipse cx={24} cy={31.6} rx={6} ry={4.3} fill={M.snout} {...O2} />
+        <ellipse cx={22} cy={31.8} rx={0.95} ry={1.5} fill={INK} />
+        <ellipse cx={26} cy={31.8} rx={0.95} ry={1.5} fill={INK} />
+      </Live>
+    </IconBase>
+  );
+}
+
+/** 20. Tabungan — memakai Pipo mini agar seragam dengan ilustrasi celengan. */
+export function CatSavingIcon(props: CozyIconProps) {
+  return <PiggyBankIcon {...props} />;
+}
+
+/**
+ * Dompi mini — dompet kulit terakota berwajah (versi ikon dari `LeatherWalletIllustration`).
+ * Dengan `animated`: uang kertas mengintip naik-turun, koin berkilau, badan bernapas.
+ */
+export function WalletIcon(props: CozyIconProps) {
+  return (
+    <IconBase {...props}>
+      <Live on={props.animated} kind="bob">
+        <g transform="translate(17 19) rotate(-10)" style={SVG_ATTR_ORIGIN}>
+          <rect x={-9} y={-13} width={18} height={20} rx={2.8} fill={M.forest} {...O2} />
+          <circle cx={0} cy={-7} r={2.6} fill="none" stroke={M.forestSoft} strokeWidth={1.4} />
+        </g>
+        <g transform="translate(30 19) rotate(9)" style={SVG_ATTR_ORIGIN}>
+          <rect x={-8} y={-11.6} width={16} height={18} rx={2.8} fill={M.goldDark} {...O2} />
+          <rect x={-5} y={-8.4} width={4.4} height={3.4} rx={1} fill={C.honeySoft} stroke={INK} strokeWidth={1} />
+        </g>
+      </Live>
+      <Live on={props.animated} kind="breathe" origin="bottom">
+        <rect x={4.6} y={17.4} width={38.8} height={25} rx={8.4} fill={M.clay} {...O3} />
+        <path d="M6.4 36 H41.6 Q41 40.8 36.4 40.8 H11.6 Q7 40.8 6.4 36Z" fill={M.clayDark} opacity={0.5} />
+        <path d="M4.6 25.6 Q4.6 17.4 12.8 17.4 H35.2 Q43.4 17.4 43.4 25.6 V26.4 Q43.4 30 38.6 30.4 C33 30.8 28.6 32.8 24 32.8 C19.4 32.8 15 30.8 9.4 30.4 Q4.6 30 4.6 26.4Z" fill={M.clayLight} {...O} />
+        <path d="M8.6 27.6 C13.6 28 18.6 29.8 24 29.8 C29.4 29.8 34.4 28 39.4 27.6" fill="none" stroke={C.cream} strokeWidth={1.3} strokeDasharray="2 2.6" strokeLinecap="round" opacity={0.85} />
+        <Hl d="M9.4 22.4 Q10.6 20.4 13.6 20.2" w={2} o={0.6} />
+        <circle cx={15} cy={24.2} r={2.3} fill={INK} />
+        <circle cx={33} cy={24.2} r={2.3} fill={INK} />
+        <circle cx={14.3} cy={23.4} r={0.85} fill={C.cream} />
+        <circle cx={32.3} cy={23.4} r={0.85} fill={C.cream} />
+        <circle cx={24} cy={33} r={3.5} fill={M.gold} {...O2} />
+        <path d="M21.2 37.8 Q24 40 26.8 37.8" fill="none" stroke={INK} strokeWidth={1.8} strokeLinecap="round" />
+      </Live>
+      <Live on={props.animated} kind="twinkle">
+        <Spark x={41} y={9.4} s={4} fill={M.gold} />
       </Live>
     </IconBase>
   );
@@ -1323,6 +1392,8 @@ export const COZY_ICON_COMPONENTS: Record<IconName, ComponentType<CozyIconProps>
   wardrobe_costume: WardrobeCostumeIcon,
   boutique_shop: BoutiqueShopIcon,
   egg_nest: EggNestIcon,
+  piggy_bank: PiggyBankIcon,
+  wallet_cozy: WalletIcon,
 };
 
 /** Nama bahasa Indonesia tiap ikon — berguna untuk `title` / tooltip. */
@@ -1358,6 +1429,8 @@ export const ICON_LABEL: Record<IconName, string> = {
   wardrobe_costume: "Lemari kostum",
   boutique_shop: "Butik",
   egg_nest: "Kandang dan adopsi telur",
+  piggy_bank: "Celengan",
+  wallet_cozy: "Dompet",
 };
 
 /** Ikon dinamis berdasarkan nama. */

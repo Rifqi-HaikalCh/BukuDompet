@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Drawer } from "vaul";
+import { motion } from "framer-motion";
 import { ShieldCheck, User, X, UserPlus } from "@/components/illustrations/UiGlyphs";
 import {
   buildRealProfile,
@@ -23,7 +24,6 @@ import {
   CustomizablePetAvatar,
 } from "@/components/illustrations/PetAvatarSystem";
 import { PersonaAvatar, personaVariantFromId } from "@/components/illustrations/PersonaAvatars";
-import { BukuDompetLogo } from "@/components/illustrations/BukuDompetLogo";
 import { CozyIcon } from "@/components/illustrations/CozyIcons";
 import {
   TactileButton,
@@ -33,6 +33,7 @@ import {
 import { PageTransitionLoader } from "@/components/ui/PageTransitionLoader";
 import { homePathForRole } from "@/components/ui/AppProviders";
 import { SafeVault } from "@/components/login/SafeVault";
+import { LoginScene } from "@/components/login/LoginScene";
 import { soundEffects } from "@/lib/sound-effects";
 import { cozyBgm } from "@/lib/cozy-bgm";
 import { cn } from "@/lib/utils";
@@ -240,58 +241,57 @@ export default function LoginPage() {
       <PageTransitionLoader />
       <FloatingRewardBanner />
 
-      <div className="max-w-4xl mx-auto w-full space-y-6">
-        <CozyCard
-          tone="white"
-          className="p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+      <div className="max-w-5xl mx-auto w-full grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-4 sm:gap-5 items-stretch">
+        {/* Kiri: panggung sambutan beranimasi */}
+        <LoginScene
+          selectedName={showSafe && selected ? shortLabel(selected.display_name) : null}
+          hasError={Boolean(errorMsg || pinError)}
+          opening={isOpening}
+        />
+
+        {/* Kanan: kartu profil + brankas */}
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 220, damping: 22, delay: 0.1 }}
+          className="min-w-0 flex"
         >
-          {/* Kiri: merek + pet */}
-          <div className="lg:col-span-5 bg-[#EFFBE6] border-2 border-[#C3EFA4] border-b-[4px] border-b-[#9EE070] rounded-3xl p-5 flex flex-col items-center text-center space-y-3 min-w-0">
-            <BukuDompetLogo variant="full" size="md" />
-
-            <div className="w-40 h-40 sm:w-44 sm:h-44 bg-white rounded-3xl border-2 border-[#E6DFD2] border-b-[4px] border-b-[#D4C9B4] flex items-center justify-center p-2">
-              <CustomizablePetAvatar
-                species="chubby_cat"
-                stage={3}
-                mood="happy"
-                customName="Mochi"
-                equippedAccessories={{
-                  head: "head_flower_crown",
-                  face: "face_blush_stickers",
-                  neck: "neck_bandana",
-                  outfit: "outfit_knit_sweater",
-                }}
-                className="w-36 h-36 sm:w-40 sm:h-40"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#C3EFA4] text-xs font-display font-extrabold text-[#2E6F00]">
-                <CozyIcon name="coin_rupiah" size={16} />
-                Versi 5.5 • Tersimpan di Server
-              </span>
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#3D352E]">
-                Jurnal Kas & Petualangan Finansial
-              </h2>
-              <p className="text-xs font-bold text-[#3D352E]/85 leading-relaxed">
-                Catat kas atau tulis cerita setiap hari, rawat pet kesayanganmu, dan tumbuh
-                bersama keluarga!
-              </p>
-            </div>
-          </div>
-
-          {/* Kanan: kartu profil + brankas */}
-          <div className="lg:col-span-7 space-y-4 min-w-0">
-            <div className="space-y-1">
+          <CozyCard tone="white" className="p-5 sm:p-7 space-y-4 min-w-0 w-full">
+            <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#F7F3EB] border border-[#E6DFD2] text-xs font-display font-extrabold text-[#7A6E65]">
-                <CozyIcon name="lock_cozy" size={16} />
+                <CozyIcon name="lock_cozy" size={16} animated />
                 Brankas Masuk Akun
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#3D352E]">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#3D352E] leading-tight">
                 Siapa yang mau masuk?
               </h1>
-              <p className="text-xs sm:text-sm font-bold text-[#7A6E65]">
-                Pilih kartu profilmu, lalu panel brankas akan naik dari bawah. Ketuk 4 angka PIN untuk membukanya.
+              <ol className="grid grid-cols-3 gap-1.5" aria-label="Langkah masuk">
+                {["Pilih profil", "Ketuk 4 angka PIN", "Mulai mencatat"].map((label, i) => {
+                  const active = isOpening ? i === 2 : showSafe ? i === 1 : i === 0;
+                  const done = isOpening ? i < 2 : showSafe ? i < 1 : false;
+                  return (
+                    <li
+                      key={label}
+                      aria-current={active ? "step" : undefined}
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-2xl border-2 px-2 py-1.5 min-w-0 transition-colors",
+                        active ? "bg-[#E3F4FF] border-[#38B6FF]" : done ? "bg-[#EFFBE6] border-[#C3EFA4]" : "bg-[#F7F3EB] border-[#E6DFD2]"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "w-6 h-6 shrink-0 rounded-full flex items-center justify-center font-display text-xs font-extrabold",
+                          active ? "bg-[#38B6FF] text-[#0B2A44]" : done ? "bg-[#58CC02] text-[#173300]" : "bg-white border border-[#E6DFD2] text-[#7A6E65]"
+                        )}
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="text-[11px] font-display font-extrabold text-[#3D352E] leading-tight">{label}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="text-xs font-bold text-[#7A6E65]">
                 Sekali masuk, kamu tidak perlu login lagi di perangkat ini.
               </p>
             </div>
@@ -349,7 +349,7 @@ export default function LoginPage() {
                           onClick={() => handleSelectProfile(acc.id)}
                           aria-pressed={isSel}
                           className={cn(
-                            "w-full flex items-center gap-3 p-2.5 pr-8 rounded-2xl border-2 border-b-[4px] text-left transition-all min-w-0 cursor-pointer",
+                            "w-full flex items-center gap-3 p-2.5 pr-8 rounded-2xl border-2 border-b-[4px] text-left transition-all min-w-0 cursor-pointer hover:-translate-y-0.5 active:translate-y-[2px] active:border-b-2",
                             "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#38B6FF]",
                             isSel
                               ? "bg-[#E3F4FF]/70 border-[#38B6FF] border-b-[#1E88E5]"
@@ -511,8 +511,8 @@ export default function LoginPage() {
                 Manajemen Pengguna di Command Center Admin.
               </span>
             </div>
-          </div>
-        </CozyCard>
+          </CozyCard>
+        </motion.div>
       </div>
 
       {/* Panel brankas PIN: naik dari bawah (Versi 5.1) */}

@@ -9,7 +9,13 @@ export type CreatedByRole = "child" | "supervisor";
 
 export type WalletType = "savings" | "operational" | "emergency" | "commitment" | "grant";
 export type RolloverPolicy = "split_choice" | "auto_vault" | "auto_carryover";
-export type EffectiveScope = "current_month" | "next_month";
+/**
+ * Kapan perubahan anggaran berlaku:
+ *  - "current_month": mulai siklus ini dan seterusnya (menggantikan aturan lama untuk semua bulan ke depan);
+ *  - "next_month": mulai siklus berikutnya (dipakai Supervisor);
+ *  - "this_month_only": HANYA siklus ini; bulan berikutnya kembali ke aturan dasar (V5.9).
+ */
+export type EffectiveScope = "current_month" | "next_month" | "this_month_only";
 
 /** Bagian transaksi yang dibaca logika keuangan. `TransactionRecord` memenuhi bentuk ini secara struktural. */
 export interface FinTx {
@@ -37,6 +43,21 @@ export interface BudgetSnapshot {
   mandatorySavingsTarget: number;
   /** Tanggal mulai siklus, 1–28. */
   cycleStartDay: number;
+  /**
+   * Cara anak menerima uang (V5.8). "monthly" (bawaan): seluruh anggaran tersedia sejak awal siklus.
+   * "weekly": anggaran bulanan = uang per minggu x 52/12 dan uang baru "terbuka" minggu demi minggu.
+   */
+  incomeMode?: "monthly" | "weekly";
+  /** Uang per minggu (hanya bila `incomeMode` = "weekly"). */
+  weeklyAmount?: number;
+}
+
+/** Aturan khusus satu siklus (V5.9). Tanggal siklus tetap dari aturan dasar. */
+export interface BudgetOverride {
+  monthlyBudget: number;
+  mandatorySavingsTarget: number;
+  incomeMode?: "monthly" | "weekly";
+  weeklyAmount?: number;
 }
 
 export interface BudgetConfig extends BudgetSnapshot {
@@ -48,6 +69,8 @@ export interface BudgetConfig extends BudgetSnapshot {
   /** Kunci siklus (`YYYY-MM`) mulai berlakunya nilai di atas. Sebelumnya dipakai `previous`. */
   effectiveFromCycle: string;
   previous?: BudgetSnapshot;
+  /** Aturan khusus per siklus (kunci `YYYY-MM`), mengalahkan aturan dasar pada siklus itu. */
+  monthOverrides?: Record<string, BudgetOverride>;
   updatedAt: string;
   updatedBy: string;
 }
@@ -73,6 +96,8 @@ export interface SubWallet {
   openedVia?: "recommendation" | "manual" | "legacy";
   openedAt?: string;
   openedBy?: string;
+  /** Tampilan pilihan pemilik (V5.7): karakter dan warna latar. */
+  skin?: { character: string; bg: string };
   /** Geseran saldo terakhir yang menyentuh dompet ini (alasan singkat wajib). */
   lastTransfer?: { fromId: string; toId: string; amount: number; reason: string; at: string };
   createdAt: string;

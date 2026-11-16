@@ -13,6 +13,7 @@
  * menulis ke Supabase sendiri; mesin sinkron membandingkan state dengan salinan server dan mengirim selisihnya.
  */
 
+import { normalizeSkin } from "@/lib/skins";
 import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import {
@@ -64,8 +65,7 @@ import {
 } from "@/lib/arcade-progress";
 import type { TransactionRecord } from "@/lib/spending-detective";
 import {
-  DAILY_QUEST_REWARD,
-  WEEKLY_QUEST_REWARD,
+  questReward,
   MEDAL_BY_ID,
   evaluateMedals,
   getActiveQuests,
@@ -218,6 +218,8 @@ export interface FamilyState {
     targetAmount: number;
   }) => { success: boolean; message: string; goal?: SavingsGoal };
   removeGoal: (goalId: string) => void;
+  /** V5.7: pemilik memilih karakter dan warna latar celengannya. */
+  setGoalSkin: (goalId: string, skin: { character: string; bg: string }) => void;
   depositToGoal: (payload: {
     userId: string;
     goalId: string;
@@ -625,6 +627,10 @@ export const useFamilyStore = create<FamilyState>()(
         set((s) => ({ goals: s.goals.filter((g) => g.id !== goalId) }));
       },
 
+      setGoalSkin: (goalId, skin) => {
+        set((s) => ({ goals: s.goals.map((g) => (g.id === goalId ? { ...g, skin: normalizeSkin("piggy", skin) } : g)) }));
+      },
+
       depositToGoal: ({ userId, goalId, amount }) => {
         const goal = get().goals.find((g) => g.id === goalId && g.userId === userId);
         if (!goal) {
@@ -843,7 +849,7 @@ export const useFamilyStore = create<FamilyState>()(
         set((s) => ({
           questClaims: { ...s.questClaims, [claimKey]: localDateStr() },
         }));
-        const reward = quest.def.period === "daily" ? DAILY_QUEST_REWARD : WEEKLY_QUEST_REWARD;
+        const reward = questReward(audience, quest.def.period);
         useBukuDompetStore.getState().awardReward({
           profileId,
           points: reward.points,
