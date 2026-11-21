@@ -1,34 +1,41 @@
 "use client";
 
 /**
- * Dompet & Celengan (V5.6.1) — halaman di Jalur Kas. Menggabungkan dompet, celengan/brankas, dan pengajuan
- * kebutuhan darurat dengan urutan sesuai alur pakai: lihat uang aman → atur dompet → menabung → minta bantuan.
+ * Dompet & Celengan (V5.6.1 → V6.0) — halaman di Jalur Kas: dompet, celengan/brankas, dan kebutuhan darurat.
+ * V6.0:
+ *  - Menu bergambar beranimasi (sama dengan menu Jurnal Kas).
+ *  - Kartu "Uang aman hari ini" & "Target Bulananku" dihapus dari halaman ini (sudah ada di Jurnal Kas).
+ *  - Dompet tampil sebagai dompet kulit terbuka berisi kartu rekening (`WalletPocketView`), diatur lewat
+ *    `WalletEditSheet` (nama, karakter, jumlah dana).
+ *  - Celengan tampil di Rak Celengan.
+ *  - Tutorial Dompet & Celengan bersuara (Kak Lumi).
  * Semua angka dari `useFinanceContext` (sama dengan Laci Catat dan panel Supervisor).
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { CozyCard, ChunkyProgressBar, RollingNumber, TactileButton, formatRupiah } from "@/components/ui/CozyPrimitives";
+import { HubMenuArt } from "@/components/wallet/HubMenuArt";
+import { WalletEditSheet, WalletPocketView } from "@/components/wallet/WalletPockets";
+import { TutorialButton, TutorialTour, useTutorial, type TourStep } from "@/components/tutorial/TutorialTour";
 import { MoneyInput, toInt } from "@/components/ui/MoneyInput";
-import { GlyphInline, type GlyphName } from "@/components/illustrations/GlyphIcons";
+import { GlyphInline } from "@/components/illustrations/GlyphIcons";
 import { GrantRequestSheet, GrantSettleSheet } from "@/components/user/GrantRequestSheet";
 import { MonthlyClosingModal } from "@/components/user/MonthlyClosingModal";
 import { SavingsVaultPanel } from "@/components/user/SavingsVaultModal";
 import { WalletIllustration } from "@/components/wallet/WalletIllustration";
-import { SkinPickerSheet, SkinStage } from "@/components/wallet/CharacterSkins";
+import { SkinStage } from "@/components/wallet/CharacterSkins";
 import { normalizeSkin } from "@/lib/skins";
 import { WalletOpenWizard } from "@/components/wallet/WalletOpenWizard";
-import { AllocateSheet, SectionTitle, TransferSheet } from "@/components/wallet/WalletSheets";
+import { SectionTitle, TransferSheet } from "@/components/wallet/WalletSheets";
 import { CategoryManagerSheet, WalletCategorySheet } from "@/components/wallet/CategorySheets";
-import { CategoryBadge } from "@/components/ui/CategoryCombobox";
-import { useUserCategories } from "@/lib/use-categories";
 import { useBukuDompetStore } from "@/store/useBukuDompetStore";
 import { useFinanceStore } from "@/store/useFinanceStore";
 import { useEnsureWallets, useFinanceContext } from "@/lib/use-finance";
 import { openFriendDebts, hoursLeft, isCoolingDone } from "@/lib/finance/habits";
 import { pendingClosureKey } from "@/lib/finance/closing";
 import { isDateInCycle } from "@/lib/finance/cycle";
-import { isWalletLocked, WALLET_PRESETS } from "@/lib/finance/wallets";
-import { canArchiveWallet, openedViaOf, MAX_CUSTOM_WALLETS } from "@/lib/finance/opening";
+import { WALLET_PRESETS } from "@/lib/finance/wallets";
+import { MAX_CUSTOM_WALLETS } from "@/lib/finance/opening";
 import { localDateStr } from "@/lib/dates";
 import { fireCozyConfetti, soundEffects } from "@/lib/sound-effects";
 import { notify } from "@/lib/notify";
@@ -45,7 +52,11 @@ const GRANT_STATUS: Record<string, { label: string; tone: string }> = {
   settled: { label: "Selesai", tone: "bg-[#EEF8FF] text-[#1E88E5]" },
 };
 
-const VIA_LABEL = { recommendation: "Rekomendasi sistem", manual: "Atur sendiri", legacy: "Dibuat otomatis" } as const;
+const HUB_MENU: { id: HubTab; label: string; hint: string; tone: string }[] = [
+  { id: "dompet", label: "Dompet", hint: "Kartu tiap kantong uang", tone: "bg-[#EEF8FF] border-[#9BD3FF] border-b-[#38B6FF]" },
+  { id: "celengan", label: "Celengan", hint: "Rak celengan impian", tone: "bg-[#FFF3F5] border-[#FFC2CF] border-b-[#FF8FA3]" },
+  { id: "darurat", label: "Darurat", hint: "Ajukan dana mendadak", tone: "bg-[#FFFBEB] border-[#FDE08D] border-b-[#F5C84C]" },
+];
 
 /** Tiga langkah pengajuan: diajukan → disetujui/cair → selesai. */
 function GrantStepper({ status }: { status: string }) {
@@ -81,8 +92,6 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
   const profile = useBukuDompetStore((s) => s.profiles.find((p) => p.id === userId));
   const txs = useBukuDompetStore((s) => s.transactions) as unknown as FinTx[];
   const autoSplit = useFinanceStore((s) => s.autoSplit);
-  const archiveWallet = useFinanceStore((s) => s.archiveWallet);
-  const setWalletSkin = useFinanceStore((s) => s.setWalletSkin);
   const wishlistAll = useFinanceStore((s) => s.wishlistItems);
   const grantsAll = useFinanceStore((s) => s.grantRequests);
   const loansAll = useFinanceStore((s) => s.vaultLoans);
@@ -92,20 +101,19 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
   const repayLoan = useFinanceStore((s) => s.repayVaultLoan);
 
   const [tab, setTab] = useState<HubTab>(initialTab);
-  const [alloc, setAlloc] = useState<WalletView | null>(null);
-  const [skinFor, setSkinFor] = useState<WalletView | null>(null);
+  const [editFor, setEditFor] = useState<WalletView | null>(null);
+  const [hot, setHot] = useState<HubTab | null>(null);
   const [catFor, setCatFor] = useState<WalletView | null>(null);
   const [catManagerOpen, setCatManagerOpen] = useState(false);
-  const userCats = useUserCategories(userId);
+  const currentRole = useBukuDompetStore((s) => s.currentRole);
   const [transferOpen, setTransferOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [grantOpen, setGrantOpen] = useState(false);
   const [settle, setSettle] = useState<GrantRequest | null>(null);
   const [closeKey, setCloseKey] = useState<string | null>(null);
-  const [archiveAsk, setArchiveAsk] = useState<string | null>(null);
   const [repayAmount, setRepayAmount] = useState<Record<string, string>>({});
   const [now, setNow] = useState(() => new Date().toISOString());
-  const [pulse, setPulse] = useState<Record<string, number>>({});
+  const [, setPulse] = useState<Record<string, number>>({});
   const prevAlloc = useRef<Record<string, number>>({});
 
   useEffect(() => setTab(initialTab), [initialTab]);
@@ -153,6 +161,20 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
   const grants = grantsAll.filter((g) => g.userId === userId && g.status !== "settled");
   const loans = loansAll.filter((l) => l.userId === userId && l.status === "open");
 
+  // Tutorial Dompet & Celengan: muncul sekali untuk pengguna kas (bisa diputar ulang dari tombol Tutorial).
+  const tour = useTutorial(`dompet-${userId}`, currentRole === "user" && Boolean(ctx), 900);
+  const toDompet = () => setTab("dompet");
+  const tourSteps: TourStep[] = [
+    { title: "Dompet & Celengan", text: "Di sini uang bulananmu dibagi ke beberapa dompet, ditabung di celengan, dan dana darurat diajukan. Yuk kutunjukkan!", mood: "yay" },
+    { target: '[data-tour="hub-menu"]', before: toDompet, title: "Tiga menu", text: "Dompet untuk kantong uang harian, Celengan untuk impian, Darurat untuk kebutuhan mendadak di luar uang bulanan.", mood: "wow" },
+    { target: '[data-tour="hub-unallocated"]', before: toDompet, title: "Uang belum dibagi", text: "Ini sisa uang bulanan yang belum masuk dompet mana pun. Bagi Otomatis membaginya sesuai rekomendasi, Geser Saldo memindahkan uang antar dompet.", mood: "think" },
+    { target: '[data-tour="wallet-pockets"]', before: toDompet, title: "Dompet terbuka", text: "Setiap dompet adalah satu kartu rekening di kantong. Ketuk kartunya untuk menariknya keluar dan melihat saldo, pemakaian, dan kategorinya.", mood: "wow" },
+    { target: '[data-tour="wallet-pockets"]', before: toDompet, title: "Atur Dompet", text: "Tombol Atur Dompet untuk mengganti nama, karakter, dan jumlah dananya. Jumlahnya dibatasi sisa uang yang belum dibagi.", mood: "idle" },
+    { target: '[data-tour="piggy-shelf"]', before: () => setTab("celengan"), title: "Rak celengan", text: "Setiap celengan impian berdiri di rak ini. Ketuk celengan untuk menabung. Uangnya diambil dari jatah tabungan atau sisa dompet, jadi alurnya jelas.", mood: "yay" },
+    { target: '[data-tour="hub-darurat"]', before: () => setTab("darurat"), title: "Kebutuhan darurat", text: "Butuh uang mendadak untuk kuliah atau kegiatan? Ajukan di sini. Setelah cair, belanja dengan kategori itu otomatis dibayar dari dana darurat.", mood: "ask" },
+    { before: toDompet, title: "Selesai!", text: "Sekarang kamu tahu ke mana setiap rupiah pergi. Tombol Tutorial bisa memutar ulang penjelasanku kapan saja.", mood: "yay" },
+  ];
+
   if (!ctx || !profile) return null;
   const spentOnGrant = (g: GrantRequest) => ctx.grantWallets.find((w) => w.linkedGrantId === g.id)?.spent ?? 0;
 
@@ -162,11 +184,7 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
   const canAdd = WALLET_PRESETS.some((p) => !ctx.wallets.some((w) => w.key === p.key)) || customCount < MAX_CUSTOM_WALLETS;
   const livePending = grants.filter((g) => g.status === "pending").length;
 
-  const tabs: { id: HubTab; label: string; icon: GlyphName; badge: number }[] = [
-    { id: "dompet", label: "Dompet", icon: "coin", badge: ctx.wallets.filter((w) => w.type !== "savings").length },
-    { id: "celengan", label: "Celengan", icon: "piggy", badge: loans.length },
-    { id: "darurat", label: "Kebutuhan Darurat", icon: "gift", badge: grants.length },
-  ];
+  const badge: Record<HubTab, number> = { dompet: 0, celengan: loans.length, darurat: livePending };
 
   return (
     <section aria-label="Dompet dan celengan" className="space-y-4">
@@ -183,53 +201,47 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
           </CozyCard>
         )}
 
-        {/* uang aman hari ini */}
-        <CozyCard tone="matcha" className="space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-display font-extrabold text-[#46A302]">Uang aman hari ini</p>
-              {ctx.safeToSpend === null ? (
-                <p className="font-display text-xl font-extrabold text-[#3D352E]">—</p>
-              ) : (
-                <RollingNumber value={ctx.safeToSpend} prefix="Rp" isCurrency className="text-2xl text-[#3D352E]" />
-              )}
-              <p className="text-[11px] font-bold text-[#7A6E65]">
-                {ctx.safeToSpend === null ? "Buka dompet untuk melihat uang aman hari ini." : `Dari saldo Makan dibagi ${ctx.cycle.daysLeft} hari tersisa.`}
-              </p>
-            </div>
-            <div className="text-right shrink-0">
-              <p className="text-[11px] font-bold text-[#7A6E65]">Siklus {ctx.cycle.key}</p>
-              <p className="text-[11px] font-bold text-[#7A6E65]">{ctx.cycle.daysLeft} hari lagi</p>
-            </div>
-          </div>
-          <ChunkyProgressBar value={Math.min(ctx.totals.ownSpent, ctx.budget.monthlyBudget)} max={Math.max(1, ctx.budget.monthlyBudget)} variant={ctx.burnRatio > 0.9 ? "peach" : "matcha"} label="Terpakai bulan ini" showFraction />
-          <p className="text-xs font-bold text-[#3D352E]">
-            Belum dialokasikan: <span className="font-display font-extrabold tabular-nums">{formatRupiah(ctx.unallocated)}</span>
-          </p>
-        </CozyCard>
+        <div className="flex justify-end -mb-2">
+          <TutorialButton
+            onClick={() => {
+              setTab("dompet");
+              tour.replay();
+            }}
+          />
+        </div>
+        <TutorialTour open={tour.open} steps={tourSteps} title="Tutorial Dompet" onExit={tour.exit} onFinish={tour.finish} />
 
-        {/* tab dalam */}
-        <div role="tablist" aria-label="Bagian dompet" className="grid grid-cols-3 gap-2">
-          {tabs.map((t) => {
-            const on = tab === t.id;
+        {/* Menu bergambar (sepadan dengan menu Jurnal Kas) */}
+        <div role="tablist" aria-label="Menu dompet dan celengan" className="grid grid-cols-3 gap-2 sm:gap-2.5" data-tour="hub-menu">
+          {HUB_MENU.map((m) => {
+            const on = tab === m.id;
             return (
               <button
-                key={t.id}
+                key={m.id}
                 type="button"
                 role="tab"
                 aria-selected={on}
                 onClick={() => {
                   soundEffects.tactileClick();
-                  setTab(t.id);
+                  setTab(m.id);
                 }}
+                onPointerEnter={() => setHot(m.id)}
+                onPointerLeave={() => setHot((h) => (h === m.id ? null : h))}
+                onFocus={() => setHot(m.id)}
+                onBlur={() => setHot((h) => (h === m.id ? null : h))}
                 className={cn(
-                  "relative px-2 py-2.5 rounded-2xl border-2 font-display text-[11px] sm:text-xs font-extrabold cursor-pointer flex flex-col items-center gap-1",
-                  on ? "bg-white border-[#58CC02] border-b-[4px] border-b-[#46A302] text-[#3D352E]" : "bg-[#F7F3EB] border-[#E6DFD2] text-[#7A6E65]",
+                  "relative flex flex-col sm:flex-row items-center gap-1 sm:gap-3 text-center sm:text-left rounded-3xl border-2 border-b-[6px] px-1.5 sm:px-4 py-2.5 cursor-pointer transition-transform min-w-0",
+                  "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#38B6FF] active:border-b-[2px] active:translate-y-[4px]",
+                  on ? cn(m.tone, "-translate-y-1") : "bg-white border-[#E6DFD2] border-b-[#D4C9B4] hover:bg-[#FFFDF9]"
                 )}
               >
-                <GlyphInline name={t.icon} className="w-5 h-5" />
-                <span className="leading-tight text-center">{t.label}</span>
-                {t.badge > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-[#FF8B7B] border-2 border-white text-white text-[10px] grid place-items-center">{t.badge}</span>}
+                {on && <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 sm:left-4 sm:translate-x-0 px-2 py-0.5 rounded-full bg-[#3D352E] text-white font-display text-[9px] font-extrabold uppercase tracking-wider whitespace-nowrap">Dibuka</span>}
+                {badge[m.id] > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-[#FF4B4B] border-2 border-white text-white text-[10px] font-extrabold grid place-items-center">{badge[m.id]}</span>}
+                <HubMenuArt id={m.id} active={on || hot === m.id} className="w-12 h-12 sm:w-16 sm:h-16 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block font-display text-sm sm:text-lg font-extrabold text-[#3D352E] leading-tight">{m.label}</span>
+                  <span className="hidden sm:block text-[11px] font-bold text-[#5E544B] leading-snug">{m.hint}</span>
+                </span>
               </button>
             );
           })}
@@ -251,8 +263,16 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
                 </CozyCard>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <SectionTitle icon="coin">Dompetku</SectionTitle>
+                  <div className="flex flex-wrap items-center justify-between gap-2" data-tour="hub-unallocated">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <motion.span className="w-9 h-9 rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE08D] grid place-items-center" animate={ctx.unallocated > 0 ? { rotate: [0, -10, 10, 0] } : undefined} transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.5 }}>
+                        <GlyphInline name="coin" className="w-5 h-5" />
+                      </motion.span>
+                      <span className="min-w-0">
+                        <span className="block text-[11px] font-bold text-[#7A6E65]">Uang belum dibagi • siklus {ctx.cycle.key}</span>
+                        <span className="block font-display text-base font-extrabold tabular-nums text-[#3D352E]">{formatRupiah(ctx.unallocated)}</span>
+                      </span>
+                    </div>
                     <div className="flex flex-wrap gap-2">
                       <TactileButton type="button" variant="white" size="sm" disabled={ctx.unallocated <= 0} onClick={() => notify.result(autoSplit(userId), "Uang dibagi", "Belum bisa dibagi")}>
                         <GlyphInline name="wand" /> Bagi Otomatis
@@ -265,125 +285,12 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
                       </TactileButton>
                       {canAdd && (
                         <TactileButton type="button" variant="matcha" size="sm" onClick={() => setWizardOpen(true)}>
-                          <GlyphInline name="plus" /> Tambah Dompet
+                          <GlyphInline name="plus" /> Tambah
                         </TactileButton>
                       )}
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {ctx.wallets.map((w, idx) => {
-                      const locked = w.type === "commitment" && isWalletLocked(w, today);
-                      const ratio = w.allocated > 0 ? Math.max(0, w.balance) / w.allocated : 0;
-                      const frugal = w.type !== "savings" && w.allocated > 0 && w.spent > 0 && w.spent / w.allocated <= elapsed - 0.1;
-                      const arch = canArchiveWallet(w, w.spent);
-                      return (
-                        <motion.div key={w.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(idx, 6) * 0.06 }}>
-                          <CozyCard tone={w.type === "savings" ? "sky" : "white"} className="space-y-2 h-full">
-                            <div className="flex items-start gap-3">
-                              <SkinStage bg={normalizeSkin("wallet", w.skin).bg} className="w-24 shrink-0 px-1.5 pt-5 pb-1.5">
-                                <WalletIllustration type={w.type} character={w.skin ? normalizeSkin("wallet", w.skin).character : undefined} ratio={w.type === "savings" ? 1 : ratio} allocated={w.type === "savings" ? 1 : w.allocated} locked={locked} pulseKey={pulse[w.id] ?? 0} className="w-full" />
-                              </SkinStage>
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-display text-sm font-extrabold text-[#3D352E] truncate">{w.name}</span>
-                                  {frugal && (
-                                    <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#FFF3C4] text-[#8A6A00] text-[10px] font-extrabold">
-                                      <GlyphInline name="star" className="w-3 h-3" /> Hemat
-                                    </motion.span>
-                                  )}
-                                  {locked && (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#7A6E65]">
-                                      <GlyphInline name="lock" className="w-3 h-3" /> Terkunci
-                                    </span>
-                                  )}
-                                </div>
-                                <RollingNumber value={w.balance} prefix="Rp" isCurrency className="text-lg text-[#3D352E]" />
-                                {w.type !== "savings" && (
-                                  <p className="text-[11px] font-bold text-[#7A6E65] tabular-nums">
-                                    dari {formatRupiah(w.allocated)} • terpakai {formatRupiah(w.spent)}
-                                  </p>
-                                )}
-                                <p className="text-[10px] font-bold text-[#A39A90]">{VIA_LABEL[openedViaOf(w)]}</p>
-                              </div>
-                            </div>
-                            {w.type !== "savings" ? (
-                              <>
-                                <ChunkyProgressBar value={Math.min(w.spent, w.allocated)} max={Math.max(1, w.allocated)} variant={w.balance <= 0 ? "peach" : "sky"} />
-                                {w.type !== "emergency" && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setCatFor(w)}
-                                    aria-label={`Atur kategori ${w.name}`}
-                                    className="w-full flex flex-wrap items-center gap-1 text-left rounded-xl px-1.5 py-1 -mx-1.5 hover:bg-[#F7F3EB] cursor-pointer"
-                                  >
-                                    {w.categories.length + (w.incomeCategories?.length ?? 0) === 0 ? (
-                                      <span className="text-[11px] font-bold text-[#C83E2B]">Belum ada kategori — ketuk untuk menghubungkan</span>
-                                    ) : (
-                                      <>
-                                        {w.categories.map((c) => (
-                                          <span key={c} className="inline-flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full bg-[#F7F3EB] border border-[#E6DFD2] text-[10px] font-bold text-[#3D352E]">
-                                            <CategoryBadge name={c} color={userCats.expense.find((x) => x.name === c)?.color} icon={userCats.expense.find((x) => x.name === c)?.icon} size={13} /> {c}
-                                          </span>
-                                        ))}
-                                        {(w.incomeCategories ?? []).map((c) => (
-                                          <span key={`in-${c}`} className="inline-flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full bg-[#EFFBE6] border border-[#C3EFA4] text-[10px] font-bold text-[#2E6F00]">
-                                            <CategoryBadge name={c} color={userCats.income.find((x) => x.name === c)?.color} icon={userCats.income.find((x) => x.name === c)?.icon} size={13} /> +{c}
-                                          </span>
-                                        ))}
-                                      </>
-                                    )}
-                                    <GlyphInline name="pencil" className="w-3 h-3 text-[#A39A90] ml-auto" />
-                                  </button>
-                                )}
-                                <div className="flex items-center justify-end gap-2">
-                                  {archiveAsk === w.id ? (
-                                    <>
-                                      <span className="text-[11px] font-bold text-[#7A6E65]">Arsipkan dompet ini?</span>
-                                      <TactileButton type="button" variant="white" size="sm" onClick={() => setArchiveAsk(null)}>
-                                        Batal
-                                      </TactileButton>
-                                      <TactileButton
-                                        type="button"
-                                        variant="peach"
-                                        size="sm"
-                                        onClick={() => {
-                                          notify.result(archiveWallet(userId, w.id), "Dompet diarsipkan", "Belum bisa diarsipkan");
-                                          setArchiveAsk(null);
-                                        }}
-                                      >
-                                        Ya, Arsipkan
-                                      </TactileButton>
-                                    </>
-                                  ) : (
-                                    <>
-                                      {arch.ok && w.key !== "food" && (
-                                        <button type="button" onClick={() => setArchiveAsk(w.id)} className="text-[11px] font-bold text-[#7A6E65] underline cursor-pointer">
-                                          Arsipkan
-                                        </button>
-                                      )}
-                                      <TactileButton type="button" variant="white" size="sm" onClick={() => setSkinFor(w)}>
-                                        <GlyphInline name="wand" /> Tampilan
-                                      </TactileButton>
-                                      <TactileButton type="button" variant="white" size="sm" onClick={() => setAlloc(w)}>
-                                        Atur
-                                      </TactileButton>
-                                    </>
-                                  )}
-                                </div>
-                              </>
-                            ) : (
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="text-[11px] font-bold text-[#7A6E65]">Brankas diisi dari tabungan wajib dan sisa uang.</p>
-                                <TactileButton type="button" variant="white" size="sm" onClick={() => setSkinFor(w)}>
-                                  <GlyphInline name="wand" /> Tampilan
-                                </TactileButton>
-                              </div>
-                            )}
-                          </CozyCard>
-                        </motion.div>
-                      );
-                    })}
-                  </div>
+                  <WalletPocketView wallets={ctx.wallets} today={today} daysLeft={ctx.cycle.daysLeft} elapsed={elapsed} onEdit={setEditFor} onCategories={setCatFor} userId={userId} />
                 </>
               )}
 
@@ -507,7 +414,7 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
 
           {tab === "darurat" && (
             <motion.div key="darurat" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-3">
-              <CozyCard tone="honey" className="space-y-2">
+              <CozyCard tone="honey" className="space-y-2" data-tour="hub-darurat">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-display text-sm font-extrabold text-[#3D352E]">Ajukan kebutuhan darurat diluar uang bulanan</p>
                   <GlyphInline name="gift" className="w-6 h-6 shrink-0" />
@@ -566,18 +473,7 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
         </AnimatePresence>
       </MotionConfig>
 
-      <AllocateSheet userId={userId} wallet={alloc} unallocated={ctx.unallocated} onClose={() => setAlloc(null)} />
-      <SkinPickerSheet
-        open={Boolean(skinFor)}
-        onOpenChange={(o) => !o && setSkinFor(null)}
-        kind="wallet"
-        title={skinFor?.name ?? "Dompet"}
-        value={skinFor?.skin}
-        pct={skinFor && skinFor.allocated > 0 ? Math.round((Math.max(0, skinFor.balance) / skinFor.allocated) * 100) : 60}
-        onSave={(skin) => {
-          if (skinFor) notify.result(setWalletSkin(userId, skinFor.id, skin), "Tampilan diganti", "Belum bisa diganti");
-        }}
-      />
+      <WalletEditSheet userId={userId} wallet={editFor ? ctx.wallets.find((w) => w.id === editFor.id) ?? null : null} unallocated={ctx.unallocated} onClose={() => setEditFor(null)} />
       <TransferSheet userId={userId} open={transferOpen} wallets={ctx.wallets} onOpenChange={setTransferOpen} />
       <WalletCategorySheet userId={userId} wallet={catFor} onClose={() => setCatFor(null)} />
       <CategoryManagerSheet userId={userId} open={catManagerOpen} onOpenChange={setCatManagerOpen} />

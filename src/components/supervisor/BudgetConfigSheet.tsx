@@ -3,6 +3,8 @@
 /**
  * Pengaturan anggaran anak (Versi 5.6) — hanya Supervisor. Admin hanya menetapkan nilai awal saat membuat akun.
  * Anggaran, tabungan wajib, tanggal mulai siklus, cara sisa uang dibagi, dan kapan perubahan berlaku.
+ * V6.0: sama seperti Target Bulananku milik anak, Supervisor bisa memilih uang diberikan PER BULAN atau PER MINGGU
+ * (anggaran bulanan dihitung otomatis dari uang mingguan).
  */
 import React, { useState } from "react";
 import { CozySheet } from "@/components/ui/CozySheet";
@@ -11,7 +13,9 @@ import { FIELD_CLASS, MoneyInput, toInt } from "@/components/ui/MoneyInput";
 import { GlyphInline } from "@/components/illustrations/GlyphIcons";
 import { useFinanceStore } from "@/store/useFinanceStore";
 import { useFinanceContext } from "@/lib/use-finance";
-import { ROLLOVER_POLICIES, validateBudgetInput, type BudgetErrors, type BudgetInput, type BudgetWarning } from "@/lib/finance/budget";
+import { ROLLOVER_POLICIES, validateBudgetInput, weeklyToMonthly, type BudgetErrors, type BudgetInput, type BudgetWarning } from "@/lib/finance/budget";
+import { QUICK_WEEKLY, Seg } from "@/components/wallet/MyTargetsSheet";
+import { soundEffects } from "@/lib/sound-effects";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +23,8 @@ export function BudgetConfigSheet({ userId, name, open, onOpenChange }: { userId
   const ctx = useFinanceContext(userId);
   const save = useFinanceStore((s) => s.saveBudgetConfig);
   const [budget, setBudget] = useState<string | null>(null);
+  const [mode, setMode] = useState<"monthly" | "weekly" | null>(null);
+  const [weekly, setWeekly] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [policy, setPolicy] = useState<BudgetInput["rolloverPolicy"] | null>(null);
@@ -28,8 +34,13 @@ export function BudgetConfigSheet({ userId, name, open, onOpenChange }: { userId
 
   if (!ctx) return null;
   const cur = ctx.budget;
+  const incomeMode = mode ?? cur.incomeMode ?? "monthly";
+  const weeklyAmount = weekly === null ? cur.weeklyAmount ?? 0 : toInt(weekly);
+  const suggested = weeklyToMonthly(weeklyAmount);
   const input: BudgetInput = {
-    monthlyBudget: budget === null ? cur.monthlyBudget : toInt(budget),
+    monthlyBudget: budget !== null ? toInt(budget) : incomeMode === "weekly" && (weekly !== null || mode !== null) ? suggested : cur.monthlyBudget,
+    incomeMode,
+    ...(incomeMode === "weekly" ? { weeklyAmount } : {}),
     mandatorySavingsTarget: saving === null ? cur.mandatorySavingsTarget : toInt(saving),
     cycleStartDay: day === null ? cur.cycleStartDay : Number(day),
     rolloverPolicy: policy ?? cur.rolloverPolicy,
@@ -38,6 +49,8 @@ export function BudgetConfigSheet({ userId, name, open, onOpenChange }: { userId
 
   const reset = () => {
     setBudget(null);
+    setMode(null);
+    setWeekly(null);
     setSaving(null);
     setDay(null);
     setPolicy(null);
@@ -72,7 +85,7 @@ export function BudgetConfigSheet({ userId, name, open, onOpenChange }: { userId
         onOpenChange(o);
       }}
       title={`Anggaran ${name}`}
-      description={`Sekarang ${formatRupiah(cur.monthlyBudget)} per bulan • tabungan wajib ${formatRupiah(cur.mandatorySavingsTarget)} • siklus mulai tanggal ${cur.cycleStartDay}.`}
+      description={`Sekarang ${cur.incomeMode === "weekly" ? `${formatRupiah(cur.weeklyAmount ?? 0)} per minggu (≈ ${formatRupiah(cur.monthlyBudget)} sebulan)` : `${formatRupiah(cur.monthlyBudget)} per bulan`} • tabungan wajib ${formatRupiah(cur.mandatorySavingsTarget)} • siklus mulai tanggal ${cur.cycleStartDay}.`}
       icon={<GlyphInline name="coin" className="w-7 h-7" />}
       footer={
         warning ? (
@@ -97,14 +110,48 @@ export function BudgetConfigSheet({ userId, name, open, onOpenChange }: { userId
             {warning.message}
           </p>
         )}
+        <Seg
+          label={`Cara ${name} menerima uang`}
+          value={incomeMode}
+          onChange={(v) => {
+            setMode(v);
+            setBudget(null);
+          }}
+          options={[
+            { id: "monthly", label: "Per bulan", hint: "Diberikan sekaligus" },
+            { id: "weekly", label: "Per minggu", hint: "Terbuka tiap minggu" },
+          ]}
+        />
+        {incomeMode === "weekly" && (
+          <div className="space-y-2">
+            <MoneyInput label="Uang per minggu" value={weekly ?? String(cur.weeklyAmount ?? "")} onChange={(v) => { setWeekly(v); setBudget(null); }} hint="Uang baru terbuka tiap minggu, jadi tidak habis di awal bulan." />
+            <div className="flex gap-1.5 flex-wrap">
+              {QUICK_WEEKLY.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => {
+                    soundEffects.tactileClick();
+                    setWeekly(String(q));
+                    setBudget(null);
+                  }}
+                  className="px-3 py-1 rounded-xl border border-[#E6DFD2] border-b-[2px] border-b-[#D4C9B4] bg-[#F7F3EB] hover:bg-white font-display font-extrabold tabular-nums text-xs text-[#3D352E] cursor-pointer"
+                >
+                  {q.toLocaleString("id-ID")}
+                </button>
+              ))}
+            </div>
+            {errors.weeklyAmount && <p className="text-xs font-bold text-[#C83E2B]">{errors.weeklyAmount}</p>}
+          </div>
+        )}
         <div>
-          <MoneyInput label="Anggaran bulanan" value={budget ?? String(cur.monthlyBudget)} onChange={setBudget} />
+          <MoneyInput
+            label={incomeMode === "weekly" ? "Anggaran bulanan (otomatis dari uang mingguan)" : "Anggaran bulanan"}
+            value={budget ?? String(input.monthlyBudget)}
+            onChange={setBudget}
+            hint={incomeMode === "weekly" ? `Uang mingguan × 52 ÷ 12 = ${formatRupiah(suggested)}. Boleh disesuaikan.` : undefined}
+          />
           {errors.monthlyBudget && <p className="mt-1 text-xs font-bold text-[#C83E2B]">{errors.monthlyBudget}</p>}
-          {cur.incomeMode === "weekly" && (
-            <p className="mt-1 text-[11px] font-bold text-[#1B4F7A] leading-snug">
-              {name} menerima uang per minggu ({formatRupiah(cur.weeklyAmount ?? 0)}). Uang terbuka tiap minggu sampai anggaran bulanan ini; mengubah cara menerima uang dilakukan {name} dari menu Ubah Target.
-            </p>
-          )}
         </div>
         <div>
           <MoneyInput label="Tabungan wajib per bulan" value={saving ?? String(cur.mandatorySavingsTarget)} onChange={setSaving} />

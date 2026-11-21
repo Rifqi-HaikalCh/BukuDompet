@@ -37,7 +37,7 @@ import {
 import { buildSupervisorIncome, findReconcileCandidate, reconcilePrompt, rupiah, verifiedPatch } from "@/lib/finance/income";
 import { recordedCash } from "@/lib/finance/ledger";
 import { SAVING_QUOTA_SOURCE, checkSavingSource, savingSources, type SavingSource } from "@/lib/finance/savings";
-import { buildOpenedWallets, canArchiveWallet, validateWalletPlan, type OpenVia, type PlanItem } from "@/lib/finance/opening";
+import { MAX_WALLET_NAME, buildOpenedWallets, canArchiveWallet, validateWalletPlan, type OpenVia, type PlanItem } from "@/lib/finance/opening";
 import {
   categoriesFor,
   categorySetIdFor,
@@ -167,6 +167,8 @@ export interface FinanceState {
   archiveWallet: (userId: string, walletId: string) => Res;
   /** V5.7: pemilik memilih karakter dan warna latar dompetnya. */
   setWalletSkin: (userId: string, walletId: string, skin: { character: string; bg: string }) => Res;
+  /** V6.0: ganti nama dompet (1–40 huruf, tidak boleh kembar dengan dompet lain milik orang yang sama). */
+  renameWallet: (userId: string, walletId: string, name: string) => Res;
   allocate: (userId: string, walletId: string, delta: number) => Res;
   /** V5.8: bagikan sampai `amount` dari uang yang belum dibagi ke dompet (dipakai pemasukan berkategori). */
   allocateUpTo: (userId: string, walletId: string, amount: number) => Res & { allocated: number };
@@ -597,6 +599,20 @@ export const useFinanceStore = create<FinanceState>()(
         if (!w) return fail("Dompet tidak ditemukan.");
         set({ subWallets: st.subWallets.map((x) => (x.id === walletId ? { ...x, skin: normalizeSkin("wallet", skin), updatedAt: nowIso() } : x)) });
         return ok("Tampilan dompet diganti.");
+      },
+
+      renameWallet: (userId, walletId, name) => {
+        if (actor().id !== userId) return fail("Nama dompet hanya bisa diganti pemilik akun.");
+        const clean = name.trim().replace(/\s+/g, " ");
+        if (!clean || clean.length > MAX_WALLET_NAME) return fail(`Nama dompet harus 1–${MAX_WALLET_NAME} huruf.`);
+        const st = get();
+        const w = st.subWallets.find((x) => x.id === walletId && x.userId === userId);
+        if (!w) return fail("Dompet tidak ditemukan.");
+        if (w.type === "grant") return fail("Nama dana darurat mengikuti pengajuannya.");
+        if (clean === w.name) return ok("Nama dompet tidak berubah.");
+        if (st.subWallets.some((x) => x.userId === userId && x.id !== walletId && !x.archived && x.name.toLowerCase() === clean.toLowerCase())) return fail(`Sudah ada dompet bernama "${clean}".`);
+        set({ subWallets: st.subWallets.map((x) => (x.id === walletId ? { ...x, name: clean, updatedAt: nowIso() } : x)) });
+        return ok("Nama dompet diganti.");
       },
 
       allocate: (userId, walletId, delta) => {

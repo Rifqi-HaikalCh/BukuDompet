@@ -72,6 +72,7 @@ import {
   type MetricInputs,
   type QuestAudience,
 } from "@/lib/quest-engine";
+import { MAX_SAVING_GOALS } from "@/lib/finance/savings";
 import type { EmotionKey } from "@/components/illustrations/DetectiveAndStoryAssets";
 import { EMOTION_LABEL } from "@/components/illustrations/DetectiveAndStoryAssets";
 
@@ -611,6 +612,9 @@ export const useFamilyStore = create<FamilyState>()(
         }
         if (target > 1_000_000_000) {
           return { success: false, message: "Target terlalu besar." };
+        }
+        if (get().goals.filter((g) => g.userId === userId).length >= MAX_SAVING_GOALS) {
+          return { success: false, message: `Rak celengan sudah penuh (maksimal ${MAX_SAVING_GOALS}). Hapus celengan yang sudah tercapai dulu ya.` };
         }
         const goal: SavingsGoal = {
           id: newId("goal"),

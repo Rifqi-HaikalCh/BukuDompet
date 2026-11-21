@@ -146,3 +146,44 @@ export function categoryItems(txs: readonly TxWithItems[], a: { userId: string; 
   }
   return [...map.values()].sort((x, y) => y.total - x.total || x.name.localeCompare(y.name));
 }
+
+/* ───────────── Aktivitas dompet & celengan (V6.0, Supervisor) ───────────── */
+
+export interface Activity {
+  count: number;
+  total: number;
+  /** Tanggal catatan terakhir (`YYYY-MM-DD`), kosong bila belum ada. */
+  last: string;
+}
+
+/**
+ * Jumlah catatan per dompet (`walletId`) dan per celengan (`goalId`) dalam satu periode, dipakai mengurutkan
+ * daftar di halaman Pemantauan: yang paling sering dipakai naik ke atas.
+ */
+export function activityOf(txs: readonly (FinTx & { goalId?: string })[], a: { userId: string; start: string; end: string }): { wallets: Record<string, Activity>; goals: Record<string, Activity> } {
+  const wallets: Record<string, Activity> = {};
+  const goals: Record<string, Activity> = {};
+  const bump = (m: Record<string, Activity>, k: string, amt: number, d: string) => {
+    const cur = m[k] ?? { count: 0, total: 0, last: "" };
+    cur.count += 1;
+    cur.total += amt;
+    if (d > cur.last) cur.last = d;
+    m[k] = cur;
+  };
+  for (const t of txs) {
+    if (t.user_id !== a.userId || !isCounted(t)) continue;
+    if (t.transaction_date < a.start || t.transaction_date > a.end) continue;
+    const amt = Number(t.total_amount) || 0;
+    if (t.walletId) bump(wallets, t.walletId, amt, t.transaction_date);
+    if (t.type === "saving" && t.goalId) bump(goals, t.goalId, amt, t.transaction_date);
+  }
+  return { wallets, goals };
+}
+
+/** Urutan "paling aktif dulu": jumlah catatan, lalu tanggal terakhir, lalu urutan asal. */
+export function byActivity<T extends { id: string }>(list: readonly T[], act: Record<string, Activity>): T[] {
+  return list
+    .map((x, i) => ({ x, i, a: act[x.id] }))
+    .sort((p, q) => (q.a?.count ?? 0) - (p.a?.count ?? 0) || (q.a?.last ?? "").localeCompare(p.a?.last ?? "") || p.i - q.i)
+    .map((p) => p.x);
+}

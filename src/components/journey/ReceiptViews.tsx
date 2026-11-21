@@ -12,7 +12,7 @@ import { useBukuDompetStore } from "@/store/useBukuDompetStore";
 import type { SpendingDetectiveReport } from "@/lib/spending-detective";
 import { CozyIcon, CategoryIcon } from "@/components/illustrations/CozyIcons";
 import { TactileButton, CozyCard, ChunkyProgressBar, formatRupiah } from "@/components/ui/CozyPrimitives";
-import { parseLocalDate } from "@/lib/dates";
+import { addDaysStr, parseLocalDate } from "@/lib/dates";
 import { soundEffects } from "@/lib/sound-effects";
 import { TransactionActions } from "@/components/journey/TransactionEditor";
 import { cn } from "@/lib/utils";
@@ -383,6 +383,127 @@ export function ReceiptCardItem({
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/**
+ * V6.0 — Riwayat 7 hari dipisah PER HARI (bukan ditumpuk): grafik batang kecil di atas (ketuk batang untuk
+ * membuka harinya), lalu satu grup lipat untuk setiap hari yang ada catatannya. Hari ini terbuka otomatis.
+ */
+export function WeekByDay({ transactions, today, dssl = 0 }: { transactions: TxList; today: string; dssl?: number }) {
+  const days = React.useMemo(() => {
+    const out: { date: string; txs: TxList; expense: number; income: number; saving: number }[] = [];
+    for (let k = 6; k >= 0; k--) {
+      const date = addDaysStr(today, -k);
+      const txs = transactions.filter((t) => t.transaction_date === date);
+      const sum = (type: string) => txs.filter((t) => t.type === type).reduce((s, t) => s + Number(t.total_amount), 0);
+      out.push({ date, txs, expense: sum("expense"), income: sum("income"), saving: sum("saving") });
+    }
+    return out;
+  }, [transactions, today]);
+  const [openDay, setOpenDay] = useState<string | null>(today);
+  const max = Math.max(1, dssl * 1.2, ...days.map((d) => d.expense * 1.05));
+  const total = days.reduce((s, d) => s + d.expense, 0);
+  const label = (d: string, opt: Intl.DateTimeFormatOptions) => parseLocalDate(d).toLocaleDateString("id-ID", opt);
+
+  return (
+    <div className="space-y-3 min-w-0">
+      <div className="rounded-2xl bg-white border-2 border-[#E6DFD2] p-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="font-display text-sm font-extrabold text-[#3D352E]">7 hari terakhir</p>
+          <p className="text-[11px] font-bold text-[#7A6E65] tabular-nums">keluar {formatRupiah(total)}</p>
+        </div>
+        <div className="relative mt-3 grid grid-cols-7 gap-1.5 items-end h-24" role="group" aria-label="Pengeluaran per hari">
+          {dssl > 0 && (
+            <span aria-hidden className="pointer-events-none absolute left-0 right-0 border-t-2 border-dashed border-[#FF9600]/70" style={{ bottom: `${(dssl / max) * 100}%` }}>
+              <span className="absolute -top-4 right-0 text-[9px] font-extrabold text-[#9A4A00]">batas harian</span>
+            </span>
+          )}
+          {days.map((d, i) => {
+            const on = openDay === d.date;
+            const over = dssl > 0 && d.expense > dssl;
+            return (
+              <button
+                key={d.date}
+                type="button"
+                aria-pressed={on}
+                aria-label={`${label(d.date, { weekday: "long", day: "numeric", month: "long" })}: keluar ${formatRupiah(d.expense)}`}
+                onClick={() => {
+                  soundEffects.tactileClick();
+                  setOpenDay(d.date);
+                  window.setTimeout(() => document.getElementById(`wk-${d.date}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+                }}
+                className="h-full flex items-end justify-center cursor-pointer"
+              >
+                <motion.span
+                  className={cn("w-full max-w-[28px] rounded-t-lg border-2 border-b-0", on ? "border-[#3D352E]" : "border-transparent")}
+                  style={{ background: over ? "#FF8B7B" : d.date === today ? "#58CC02" : "#9BD3FF" }}
+                  initial={{ height: 0 }}
+                  animate={{ height: `${Math.max(d.expense > 0 ? 6 : 2, (d.expense / max) * 100)}%` }}
+                  transition={{ duration: 0.6, delay: i * 0.06, ease: "easeOut" }}
+                />
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-1 grid grid-cols-7 gap-1.5 border-t-2 border-[#EFE8DA] pt-1" aria-hidden>
+          {days.map((d) => (
+            <span key={d.date} className={cn("text-center text-[10px] font-display font-extrabold truncate", d.date === today ? "text-[#2E6F00]" : "text-[#7A6E65]")}>
+              {d.date === today ? "Hari ini" : label(d.date, { weekday: "short" })}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <ul className="space-y-2">
+        {[...days].reverse().map((d) => {
+          const on = openDay === d.date;
+          const empty = d.txs.length === 0;
+          return (
+            <li key={d.date} id={`wk-${d.date}`} className={cn("rounded-2xl border-2 bg-white overflow-hidden scroll-mt-24", on ? "border-[#9BD3FF]" : "border-[#EFE8DA]")}>
+              <button
+                type="button"
+                aria-expanded={on}
+                disabled={empty}
+                onClick={() => {
+                  soundEffects.tactileClick();
+                  setOpenDay(on ? null : d.date);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left cursor-pointer disabled:cursor-default"
+              >
+                <span className={cn("shrink-0 w-10 h-10 rounded-xl grid place-items-center border-2 font-display leading-none", d.date === today ? "bg-[#EFFBE6] border-[#C3EFA4] text-[#2E6F00]" : "bg-[#F7F3EB] border-[#E6DFD2] text-[#3D352E]")}>
+                  <span className="text-center">
+                    <span className="block text-sm font-extrabold">{label(d.date, { day: "numeric" })}</span>
+                    <span className="block text-[9px] font-extrabold uppercase">{label(d.date, { month: "short" })}</span>
+                  </span>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-sm font-extrabold text-[#3D352E] capitalize">{d.date === today ? "Hari ini" : label(d.date, { weekday: "long" })}</span>
+                  <span className="block text-[11px] font-bold text-[#7A6E65]">{empty ? "Tidak ada catatan" : `${d.txs.length} catatan`}</span>
+                </span>
+                <span className="shrink-0 text-right text-[11px] font-display font-extrabold tabular-nums leading-tight">
+                  {d.expense > 0 && <span className={cn("block", dssl > 0 && d.expense > dssl ? "text-[#C83E2B]" : "text-[#3D352E]")}>-{formatRupiah(d.expense)}</span>}
+                  {d.income > 0 && <span className="block text-[#2E6F00]">+{formatRupiah(d.income)}</span>}
+                  {d.saving > 0 && <span className="block text-[#1E88E5]">nabung {formatRupiah(d.saving)}</span>}
+                </span>
+                {!empty && <ChevronDown className={cn("w-4 h-4 shrink-0 transition-transform", on && "rotate-180")} aria-hidden="true" />}
+              </button>
+              <AnimatePresence initial={false}>
+                {on && !empty && (
+                  <motion.div key="b" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
+                    <div className="px-3 pb-3 space-y-2.5">
+                      {d.txs.map((tx) => (
+                        <ReceiptCardItem key={tx.id} tx={tx} />
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

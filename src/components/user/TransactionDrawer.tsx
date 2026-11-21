@@ -42,12 +42,15 @@ import { soundEffects, fireCozyConfetti } from "@/lib/sound-effects";
 import { cn, formatCompactRupiah } from "@/lib/utils";
 import { useFamilyStore } from "@/store/useFamilyStore";
 import { SavingSourcePicker } from "@/components/user/SavingSourcePicker";
+import { checkOddAmount } from "@/lib/finance/amount-sanity";
+import { TutorialTour } from "@/components/tutorial/TutorialTour";
 
 const QUICK_PRICE_CHIPS = [2000, 5000, 10000, 15000, 25000];
 const ITEM_PLACEHOLDERS = ["cth: Nasi Goreng", "cth: Es Teh Manis", "cth: Ojek ke kampus", "cth: Fotokopi"];
 
 type Row = { key: string; item_name: string; quantity: number; unit_price: number; category: string; catTouched: boolean };
 type Group = { category: string; need_or_want: "need" | "want"; rows: Row[]; total: number };
+type OddAsk = { target: string; text: string; suggestion?: number; rowKey?: string };
 type Issue =
   | { kind: "price" | "name"; rowKey: string; text: string }
   | { kind: "empty" | "amount" | "category" | "goal" | "source"; rowKey?: string; text: string }
@@ -383,9 +386,41 @@ export function CashEntryForm({
     commit(false);
   };
 
-  const commit = (skipCooling: boolean) => {
+  /**
+   * V6.0 — nominal janggal (mis. Rp2 atau melebihi seluruh uang bulanan): Kak Lumi menyorot kolomnya dan minta
+   * konfirmasi dulu. Dicek per harga barang (mode rinci) lalu totalnya.
+   */
+  const findOdd = (): OddAsk | null => {
+    const kind = isSaving ? "saving" : txType === "income" ? "income" : "expense";
+    if (isDetailed) {
+      for (const r of filledRows) {
+        const o = checkOddAmount(Number(r.unit_price), { kind: "expense", label: `"${r.item_name.trim() || "barang"}"` });
+        if (o) return { target: `#tx-price-${r.key}`, text: o.message, suggestion: o.suggestion, rowKey: r.key };
+      }
+    }
+    const o = checkOddAmount(finalTotal, { kind, monthlyBudget: kind === "expense" ? fin?.budget.monthlyBudget : undefined });
+    if (!o || (isDetailed && o.reason !== "over_budget")) return null;
+    return { target: isDetailed ? '[data-tour="cash-form"]' : "#tx-quick-amount", text: o.message, suggestion: isDetailed ? undefined : o.suggestion };
+  };
+  const [oddAsk, setOddAsk] = useState<OddAsk | null>(null);
+  const applyOdd = (a: OddAsk) => {
+    if (a.suggestion === undefined) return;
+    const v = Math.round(a.suggestion);
+    if (a.rowKey) updateRow(a.rowKey, { unit_price: v });
+    else setQuickAmount(String(v));
+  };
+
+  const commit = (skipCooling: boolean, oddChecked = false) => {
     const problem = findIssue();
     if (problem) return raise(problem);
+    if (!oddChecked) {
+      const odd = findOdd();
+      if (odd) {
+        soundEffects.detectiveBuzz();
+        setOddAsk(odd);
+        return;
+      }
+    }
     if (isSaving) {
       const r = saveToGoal({ userId: userProfile.id, goalId: pickedGoal!.id, amount: finalTotal, source: savingSource! });
       if (!r.success) return raise({ kind: "source", text: r.message });
@@ -581,6 +616,45 @@ export function CashEntryForm({
   );
 
   return (
+          <>
+          <TutorialTour
+            open={Boolean(oddAsk)}
+            mode="alert"
+            title="Kak Lumi mengecek"
+            exitLabel="Perbaiki"
+            finishLabel="Sudah benar"
+            steps={
+              oddAsk
+                ? [
+                    {
+                      target: oddAsk.target,
+                      title: "Nominalnya janggal nih",
+                      text: oddAsk.text,
+                      mood: "ask",
+                      action:
+                        oddAsk.suggestion !== undefined
+                          ? {
+                              label: `Ganti jadi ${formatRupiah(Math.round(oddAsk.suggestion))}`,
+                              onClick: () => {
+                                applyOdd(oddAsk);
+                                setOddAsk(null);
+                              },
+                            }
+                          : undefined,
+                    },
+                  ]
+                : []
+            }
+            onExit={() => {
+              const a = oddAsk;
+              setOddAsk(null);
+              if (a) window.setTimeout(() => (document.querySelector(a.target.startsWith("#") ? a.target : "#tx-quick-amount") as HTMLElement | null)?.focus(), 80);
+            }}
+            onFinish={() => {
+              setOddAsk(null);
+              commit(false, true);
+            }}
+          />
           <form
             onSubmit={handleSubmit}
             noValidate
@@ -886,6 +960,8 @@ export function CashEntryForm({
                           userId={userProfile.id}
                           value={savingSource}
                           amount={finalTotal}
+                          goalName={pickedGoal?.name}
+                          onUseAll={(n) => setQuickAmount(String(n))}
                           onChange={(id) => {
                             setSavingSource(id);
                             touched();
@@ -1086,5 +1162,6 @@ export function CashEntryForm({
               </TactileButton>
             </div>
           </form>
+          </>
   );
 }

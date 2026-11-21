@@ -12,6 +12,8 @@ import { normalizeSkin } from "@/lib/skins";
 import { CozySheet } from "@/components/ui/CozySheet";
 import { VaultDipCard } from "@/components/user/FinanceHabitCards";
 import { SavingSourcePicker } from "@/components/user/SavingSourcePicker";
+import { PiggyShelf } from "@/components/wallet/PiggyShelf";
+import { MAX_SAVING_GOALS } from "@/lib/finance/savings";
 import { useFinanceStore } from "@/store/useFinanceStore";
 import { TactileButton, CozyCard, ChunkyProgressBar, RollingNumber, formatRupiah } from "@/components/ui/CozyPrimitives";
 import { CozyIcon } from "@/components/illustrations/CozyIcons";
@@ -158,9 +160,30 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
       on ? "bg-white border-[#FFD9D0] border-b-[3px] border-b-[#F2B8AB] text-[#3D352E]" : "bg-transparent border-transparent text-[#7A6E65] hover:bg-white/60"
     );
 
+  const detailRef = useRef<HTMLDivElement>(null);
+  const focusDetail = () => window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 80);
+
   return (
-    <div className="@container min-w-0">
-      <div className="grid grid-cols-1 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-4 items-start min-w-0">
+    <div className="@container min-w-0 space-y-4">
+      {!isKid && (
+        <PiggyShelf
+          goals={myGoals}
+          selectedId={mode === "new" ? null : selectedGoalId}
+          max={MAX_SAVING_GOALS}
+          onSelect={(id) => {
+            setSelectedGoalId(id);
+            setMode("deposit");
+            setNotice(null);
+            focusDetail();
+          }}
+          onAdd={() => {
+            setMode("new");
+            setNotice(null);
+            focusDetail();
+          }}
+        />
+      )}
+      <div ref={detailRef} className="scroll-mt-24 grid grid-cols-1 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-4 items-start min-w-0">
         {/* Kiri: celengan babi + ringkasan impian */}
         <CozyCard tone="white" className="space-y-3 min-w-0">
           <SkinStage bg={goal?.skin ? normalizeSkin("piggy", goal.skin).bg : "sakura"} className="relative px-3 pt-12 pb-2">
@@ -276,7 +299,7 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
               </div>
             )}
 
-            {mode === "deposit" && myGoals.length > 0 && (
+            {mode === "deposit" && myGoals.length > 0 && isKid && (
               <div className="space-y-1.5">
                 <p className="text-xs font-display font-extrabold uppercase text-[#7A6E65]">Pilih impian</p>
                 <ul className="flex gap-2 overflow-x-auto pt-0.5 pb-1.5 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>li]:shrink-0">
@@ -414,7 +437,7 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
                   {!isKid && (
                     <div className="space-y-1.5">
                       <p className="text-xs font-display font-extrabold uppercase text-[#7A6E65]">Uangnya dari mana?</p>
-                      <SavingSourcePicker userId={profile.id} value={source} onChange={setSource} amount={Number(amountDigits) || 0} />
+                      <SavingSourcePicker userId={profile.id} value={source} onChange={setSource} amount={Number(amountDigits) || 0} goalName={goal.name} onUseAll={(n) => setAmountDigits(String(n))} />
                     </div>
                   )}
 

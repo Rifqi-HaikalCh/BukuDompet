@@ -26,7 +26,13 @@ import { ROLLOVER_POLICIES } from "@/lib/finance/budget";
 import { notify } from "@/lib/notify";
 import { shortDateLabel } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import type { GrantRequest } from "@/lib/finance/types";
+import type { FinTx, GrantRequest } from "@/lib/finance/types";
+import { useBukuDompetStore } from "@/store/useBukuDompetStore";
+import { useFamilyStore } from "@/store/useFamilyStore";
+import { PiggyCharacter } from "@/components/wallet/CharacterSkins";
+import { normalizeSkin } from "@/lib/skins";
+import { activityOf, byActivity, type Activity } from "@/lib/finance/insights";
+import type { SavingsGoal } from "@/lib/family-types";
 
 function isIncomeDecision(r: unknown): r is IncomeDecisionNeeded {
   return Boolean(r) && typeof r === "object" && (r as { needsDecision?: boolean }).needsDecision === true;
@@ -137,14 +143,54 @@ function SectionCard({
   );
 }
 
-function ReadOnlyWallet({ w, all, idx }: { w: WalletView; all: WalletView[]; idx: number }) {
+/** Lencana aktivitas: berapa kali dipakai siklus ini dan kapan terakhir. */
+function ActivityTag({ a, hot }: { a?: Activity; hot?: boolean }) {
+  if (!a || a.count === 0) return <span className="text-[10px] font-bold text-[#A39A90]">belum dipakai siklus ini</span>;
+  return (
+    <span className={cn("inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold", hot ? "bg-[#FFF3E0] text-[#B25E00]" : "bg-[#F7F3EB] text-[#7A6E65]")}>
+      {hot && (
+        <motion.span animate={{ scale: [1, 1.3, 1] }} transition={{ duration: 1.2, repeat: Infinity }}>
+          <GlyphInline name="flame" className="w-3 h-3" />
+        </motion.span>
+      )}
+      {a.count}x • terakhir {shortDateLabel(a.last)}
+    </span>
+  );
+}
+
+/** Celengan impian anak (hanya-lihat). */
+function ReadOnlyGoal({ g, a, idx, hot }: { g: SavingsGoal; a?: Activity; idx: number; hot: boolean }) {
+  const pct = Math.min(100, Math.round((g.savedAmount / Math.max(1, g.targetAmount)) * 100));
+  return (
+    <motion.li layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ layout: { type: "spring", stiffness: 300, damping: 30 }, delay: Math.min(idx, 6) * 0.05 }} className="rounded-2xl bg-[#FFF8FA] border-2 border-[#FFD9E0] p-3 flex items-center gap-3">
+      <div className="w-14 shrink-0">
+        <PiggyCharacter character={normalizeSkin("piggy", g.skin).character} pct={pct} className="w-full h-auto" animated={hot} />
+      </div>
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="font-display text-sm font-extrabold text-[#3D352E] truncate">{g.name}</p>
+          <span className="shrink-0 font-display text-xs font-extrabold tabular-nums text-[#C2185B]">{pct}%</span>
+        </div>
+        <ChunkyProgressBar value={g.savedAmount} max={Math.max(1, g.targetAmount)} variant={pct >= 100 ? "matcha" : "honey"} />
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#7A6E65] tabular-nums">
+          <span>
+            {formatRupiah(g.savedAmount)} dari {formatRupiah(g.targetAmount)}
+          </span>
+          <ActivityTag a={a} hot={hot} />
+        </div>
+      </div>
+    </motion.li>
+  );
+}
+
+function ReadOnlyWallet({ w, all, idx, act, hot = false }: { w: WalletView; all: WalletView[]; idx: number; act?: Activity; hot?: boolean }) {
   const ratio = w.allocated > 0 ? Math.max(0, w.balance) / w.allocated : 0;
   const mood = w.type === "savings" ? "happy" : moodOf(ratio, w.allocated);
   const via = VIA[openedViaOf(w)];
   const lt = w.lastTransfer;
   const nameOf = (id: string) => all.find((x) => x.id === id)?.name ?? "dompet lain";
   return (
-    <motion.li initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(idx, 6) * 0.06 }} className="rounded-2xl bg-[#FFFDF9] border-2 border-[#EFE8DA] p-3 space-y-2">
+    <motion.li layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ layout: { type: "spring", stiffness: 300, damping: 30 }, delay: Math.min(idx, 6) * 0.06 }} className={cn("rounded-2xl bg-[#FFFDF9] border-2 p-3 space-y-2", hot ? "border-[#FFCF8A]" : "border-[#EFE8DA]")}>
       <div className="flex items-start gap-3">
         <div className="w-16 shrink-0">
           <WalletIllustration type={w.type} ratio={w.type === "savings" ? 1 : ratio} allocated={w.type === "savings" ? 1 : w.allocated} locked={w.type === "commitment" && Boolean(w.isLocked)} className="w-full" />
@@ -162,6 +208,7 @@ function ReadOnlyWallet({ w, all, idx }: { w: WalletView; all: WalletView[]; idx
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {w.type !== "savings" && <span className={cn("text-[10px] font-extrabold", MOOD_TONE[mood])}>{MOOD_TEXT[mood]}</span>}
             <span className={cn("px-1.5 py-0.5 rounded-full text-[10px] font-extrabold", via.tone)}>{via.label}</span>
+            {w.type !== "savings" && <ActivityTag a={act} hot={hot} />}
           </div>
         </div>
       </div>
@@ -178,6 +225,8 @@ function ReadOnlyWallet({ w, all, idx }: { w: WalletView; all: WalletView[]; idx
 export function SupervisorFinancePanel({ user, insight }: { user: ProfileData; /** Disisipkan tepat setelah "Perlu Tindakan" (mis. kategori terboros). */ insight?: React.ReactNode }) {
   useEnsureWallets(user.id, false);
   const ctx = useFinanceContext(user.id);
+  const allTxs = useBukuDompetStore((s) => s.transactions);
+  const goalsAll = useFamilyStore((s) => s.goals);
   const walletsAll = useFinanceStore((s) => s.subWallets);
   const record = useFinanceStore((s) => s.recordSupervisorIncome);
   const resolve = useFinanceStore((s) => s.resolveSupervisorIncome);
@@ -215,6 +264,12 @@ export function SupervisorFinancePanel({ user, insight }: { user: ProfileData; /
   if (!ctx) return null;
   const policy = ROLLOVER_POLICIES.find((p) => p.id === ctx.budget.rolloverPolicy);
   const spendWallets = ctx.wallets.filter((w) => w.type !== "savings");
+  // V6.0: dompet & celengan yang paling sering dipakai siklus ini naik ke atas.
+  const usage = activityOf(allTxs as unknown as (FinTx & { goalId?: string })[], { userId: user.id, start: ctx.cycle.start, end: ctx.cycle.end });
+  const walletsSorted = byActivity(ctx.wallets, usage.wallets);
+  const topWallet = walletsSorted.find((w) => (usage.wallets[w.id]?.count ?? 0) > 0)?.id;
+  const myGoals = byActivity(goalsAll.filter((g) => g.userId === user.id), usage.goals);
+  const topGoal = myGoals.find((g) => (usage.goals[g.id]?.count ?? 0) > 0)?.id;
 
   const submitIncome = () => {
     const n = toInt(amount);
@@ -405,13 +460,13 @@ export function SupervisorFinancePanel({ user, insight }: { user: ProfileData; /
           <SectionCard
             id="dompet-anak"
             art="wallet"
-            title={`Dompet ${user.display_name}`}
-            subtitle="Hanya-lihat. Anak yang membuka dan mengatur dompetnya sendiri."
+            title={`Dompet & Celengan ${user.display_name}`}
+            subtitle="Hanya-lihat. Yang paling sering dipakai siklus ini ada di atas."
             storeKey="sup-wallets"
             summary={
               spendWallets.length === 0
                 ? "Belum ada dompet"
-                : `${spendWallets.length} dompet • sisa ${formatRupiah(spendWallets.reduce((s, w) => s + Math.max(0, w.balance), 0))}${ctx.grantWallets.length > 0 ? ` • ${ctx.grantWallets.length} dana darurat` : ""}`
+                : `${spendWallets.length} dompet • sisa ${formatRupiah(spendWallets.reduce((s, w) => s + Math.max(0, w.balance), 0))}${myGoals.length > 0 ? ` • ${myGoals.length} celengan` : ""}${ctx.grantWallets.length > 0 ? ` • ${ctx.grantWallets.length} dana darurat` : ""}`
             }
             summaryTone={spendWallets.some((w) => w.allocated > 0 && w.balance <= 0) ? "warn" : "neutral"}
             aside={
@@ -431,11 +486,25 @@ export function SupervisorFinancePanel({ user, insight }: { user: ProfileData; /
               </div>
             ) : (
               <ul className="space-y-2">
-                {ctx.wallets.map((w, i) => (
-                  <ReadOnlyWallet key={w.id} w={w} all={ctx.wallets} idx={i} />
+                {walletsSorted.map((w, i) => (
+                  <ReadOnlyWallet key={w.id} w={w} all={ctx.wallets} idx={i} act={usage.wallets[w.id]} hot={w.id === topWallet} />
                 ))}
               </ul>
             )}
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-xs font-display font-extrabold text-[#C2185B]">
+                <GlyphInline name="piggy" className="w-4 h-4" /> Celengan impian ({myGoals.length})
+              </p>
+              {myGoals.length === 0 ? (
+                <p className="text-[11px] font-bold text-[#7A6E65]">{user.display_name} belum membuat celengan impian.</p>
+              ) : (
+                <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {myGoals.map((g, i) => (
+                    <ReadOnlyGoal key={g.id} g={g} a={usage.goals[g.id]} idx={i} hot={g.id === topGoal} />
+                  ))}
+                </ul>
+              )}
+            </div>
             {ctx.grantWallets.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-display font-extrabold text-[#8A3FC2]">Dompet kebutuhan darurat aktif</p>

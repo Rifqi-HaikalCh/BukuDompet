@@ -11,6 +11,9 @@ import { inRange, isCounted, type DateRange } from "./ledger";
 import { isAllocatable, isWalletLocked } from "./wallets";
 import type { FinTx, SubWallet } from "./types";
 
+/** V6.0: jumlah celengan impian maksimal per orang (muat di rak: 4 kolom × 2 rak di desktop, 2 × 4 di ponsel). */
+export const MAX_SAVING_GOALS = 8;
+
 export const SAVING_QUOTA_SOURCE = "quota";
 
 /** Setoran dari jatah tabungan wajib dalam rentang siklus (tanpa `walletId`, tanpa setoran otomatis tutup buku). */

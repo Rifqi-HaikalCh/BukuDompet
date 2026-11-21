@@ -118,6 +118,8 @@ function describe(s: ReturnType<typeof useSyncSnapshot>, b: BindState): { tone: 
  * - Mode fokus (sedang bermain game / menulis cerita): indikator disembunyikan sepenuhnya.
  * - Akun Anak SD: di dalam ruang (Cerita, Games, Pet, ...) indikator hanya muncul bila ada MASALAH (offline,
  *   gagal simpan), itu pun sebagai ikon kecil tanpa teks. Status lengkap tetap bisa dibuka di Portal (/app).
+ * - V6.0: Pengguna Kas diperlakukan sama: saat menyimpan / tersimpan, indikator tidak tampil di halaman kerja
+ *   (Jurnal Kas, Dompet, ...) supaya tidak menutupi tombol. Masalah tetap muncul sebagai ikon kecil.
  */
 export function SyncStatusPill() {
   const snap = useSyncSnapshot();
@@ -127,7 +129,7 @@ export function SyncStatusPill() {
   const boxRef = useRef<HTMLDivElement>(null);
   const focus = useFocusMode();
   const pathname = usePathname();
-  const isKid = useBukuDompetStore((st) => st.currentRole === "schoolchild");
+  const quietRole = useBukuDompetStore((st) => st.currentRole === "schoolchild" || st.currentRole === "user");
 
   useEffect(() => {
     if (!open) return;
@@ -146,8 +148,8 @@ export function SyncStatusPill() {
   if (!snap.ready && bind.status !== "unbound") return null;
   const d = describe(snap, bind);
   if (focus) return null;
-  // Anak SD di dalam ruang: diam selama semuanya baik-baik saja.
-  const quiet = isKid && pathname !== "/app";
+  // Anak SD & Pengguna Kas di dalam ruang: diam selama semuanya baik-baik saja.
+  const quiet = quietRole && pathname !== "/app";
   if (quiet && !open && (d.tone === "ok" || d.tone === "work")) return null;
   const compact = (d.tone === "ok" || quiet) && !open;
   const run = async (fn: () => Promise<void>) => {

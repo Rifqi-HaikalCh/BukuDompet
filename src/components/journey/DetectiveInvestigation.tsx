@@ -135,15 +135,15 @@ export function MicroLeakCard({ report, petName }: { report: SpendingDetectiveRe
 }
 
 /** Kalkulasi Otomatis Mingguan & Bulanan + distribusi kategori. */
-export function AutoCalcCard({ report }: { report: SpendingDetectiveReport }) {
+export function AutoCalcCard({ report, compact = false }: { report: SpendingDetectiveReport; /** V6.0: tanpa judul & distribusi kategori (sudah ada di bagian lain). */ compact?: boolean }) {
   return (
       <CozyCard tone="white" className="space-y-4">
-        <div className="flex items-center gap-2.5 min-w-0">
+        {!compact && <div className="flex items-center gap-2.5 min-w-0">
           <CozyIcon name="detective_radar" size={28} />
           <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#3D352E] leading-snug break-words">
             Kalkulasi Otomatis Mingguan & Bulanan
           </h3>
-        </div>
+        </div>}
 
         {report.adjustmentThisMonth !== 0 && (
           <p className="rounded-2xl bg-[#EEF8FF] border-2 border-[#BCE3FF] px-3.5 py-2.5 text-xs font-bold text-[#1B4F7A] leading-relaxed">
@@ -162,7 +162,7 @@ export function AutoCalcCard({ report }: { report: SpendingDetectiveReport }) {
           <StatTile label="Sisa Uang Bulan Ini" icon="cat_saving" value={formatRupiah(report.remainingTotalBalanceThisMonth)} full={formatRupiah(report.remainingTotalBalanceThisMonth)} valueCls="text-[#2E6F00]" note={`Sisa Belanja (Di Luar Tabungan): ${formatRupiah(report.remainingMonthlyPool)}`} />
         </div>
 
-        <div className="bg-[#F7F3EB] rounded-2xl border-2 border-[#E6DFD2] p-4 space-y-3 min-w-0 overflow-hidden">
+        {!compact && <div className="bg-[#F7F3EB] rounded-2xl border-2 border-[#E6DFD2] p-4 space-y-3 min-w-0 overflow-hidden">
           <h4 className="font-display text-base font-extrabold text-[#3D352E]">Distribusi Pengeluaran (Kebutuhan vs Keinginan)</h4>
           {report.categoryBreakdown.length === 0 && (
             <p className="text-xs font-bold text-[#7A6E65]">Belum ada pengeluaran bulan ini. Dompetmu masih bersih!</p>
@@ -184,7 +184,7 @@ export function AutoCalcCard({ report }: { report: SpendingDetectiveReport }) {
               <ChunkyProgressBar value={item.percentage} max={100} variant={item.group === "need" ? "sky" : "peach"} />
             </div>
           ))}
-        </div>
+        </div>}
       </CozyCard>
   );
 }

@@ -8,8 +8,12 @@
  *  │ 2. Catat Kas: formulir langsung di halaman (bukan modal).                                         │
  *  │ 3. Riwayat Kas Hari Ini.                                                                          │
  *  └──────────────────────────────────────────────────────────────────────┘
- *  ┌ Buku Jurnal ─ tiap bagian tertutup, dibuka bila perlu ──────────────┐
- *  │ Target Bulananku • Kalkulasi Otomatis • Ringkasan Kas • Riwayat Struk • Detektif Saku │
+ *  ┌ Buku Jurnal (V6.0) ─ tiap bagian tertutup, dibuka bila perlu, urut prioritas ──────────┐
+ *  │ 1. Buku Kas: Ringkasan Kas + Riwayat Struk DIGABUNG (Hari: kalender & struk; Minggu: per hari; │
+ *  │    Bulan: tren).                                                                              │
+ *  │ 2. Pengeluaran per Kategori: bisa dibuka per kategori + batas wajar otomatis.                  │
+ *  │ 3. Target & Kalkulasi: target yang kamu tentukan + angka otomatis (tanpa daftar kategori ganda).│
+ *  │ 4. Detektif Saku.                                                                              │
  *  └──────────────────────────────────────────────────────────────────────┘
  * Tab terpilih ikut tersimpan di URL (`?tab=buku`) supaya tombol kembali browser tetap wajar.
  */
@@ -23,7 +27,9 @@ import { DaySummary, StreakStrip, TxFilter, type TxFilterId } from "@/components
 import { MonthlyTrend } from "@/components/journey/MonthlyTrend";
 import { KasMenuArt, type KasMenuId } from "@/components/journey/KasMenuArt";
 import type { FinTx } from "@/lib/finance/types";
-import { MonthlySummary, ReceiptCardItem, TransactionDayFeed, WeeklySummary } from "@/components/journey/ReceiptViews";
+import { ReceiptCardItem, TransactionDayFeed, WeekByDay } from "@/components/journey/ReceiptViews";
+import { CategorySpendList } from "@/components/journey/CategorySpendList";
+import { fairCategoryLimits, fairStatus, topSpendCategories } from "@/lib/finance/insights";
 import { CashReconcileCard } from "@/components/user/FinanceHabitCards";
 import { CashEntryForm } from "@/components/user/TransactionDrawer";
 import { MyTargetsCard } from "@/components/wallet/MyTargetsSheet";
@@ -43,7 +49,7 @@ type SummaryTab = "day" | "week" | "month";
 
 const MENU: { id: KasMenuId; label: string; hint: string; tone: string }[] = [
   { id: "catat", label: "Catat", hint: "Ringkasan, catat kas, riwayat hari ini", tone: "bg-[#EFFBE6] border-[#9ED87A] border-b-[#58CC02]" },
-  { id: "buku", label: "Buku Jurnal", hint: "Target, kalkulasi, struk, detektif", tone: "bg-[#EEF8FF] border-[#9BD3FF] border-b-[#38B6FF]" },
+  { id: "buku", label: "Buku Jurnal", hint: "Buku kas, kategori, target, detektif", tone: "bg-[#EEF8FF] border-[#9BD3FF] border-b-[#38B6FF]" },
 ];
 
 /* ───────────── Cincin ringkasan ───────────── */
@@ -116,26 +122,39 @@ export function CashJournal() {
   // Mode tutorial: muncul selama pengguna kas belum punya dompet (wadah uang adalah langkah pertama).
   const noWallets = currentRole === "user" && cats.linkable.length === 0;
   const tour = useTutorial(`kas-${profile.id}`, noWallets);
+  const [menu, setMenu] = useState<KasMenuId>("catat");
+  const toCatat = () => setMenu("catat");
+  const toBuku = () => setMenu("buku");
   const tourSteps: TourStep[] = [
-    { title: "Halo, aku Kak Lumi!", text: "Aku temani kamu mengenal Jurnal Kas. Tekan Jeda kapan saja kalau mau membaca pelan-pelan.", mood: "yay" },
-    { target: '[data-tour="kas-menu"]', title: "Dua menu saja", text: "Catat untuk menulis uang keluar/masuk hari ini. Buku Jurnal untuk target, kalkulasi otomatis, riwayat struk, dan Detektif Saku.", mood: "wow" },
-    { target: '[data-tour="kas-summary"]', title: "Ringkasan pengeluaran", text: "Tiga lingkaran ini membandingkan belanja hari ini, minggu ini, dan bulan ini dengan batas amanmu.", mood: "think" },
-    { target: '[data-tour="cash-form"]', title: "Catat kas di sini", text: "Pilih Keluar, Masuk, atau Nabung. Kategori yang kamu pilih otomatis menentukan dompet mana yang dipakai.", mood: "idle" },
-    { target: '[data-tour="kas-today"]', title: "Riwayat hari ini", text: "Setiap catatan hari ini muncul di sini. Bisa diubah atau dihapus kalau salah tulis.", mood: "wow" },
+    { title: "Halo, aku Kak Lumi!", text: "Aku temani kamu mengenal Jurnal Kas dari awal sampai akhir. Tekan Jeda kalau mau membaca pelan-pelan, atau matikan suaraku dengan tombol speaker.", mood: "yay" },
+    { target: '[data-tour="kas-menu"]', before: toCatat, title: "Dua menu saja", text: "Menu Catat untuk menulis uang keluar, masuk, dan tabungan hari ini. Menu Buku Jurnal untuk membaca riwayat dan hasil hitungan.", mood: "wow" },
+    { target: '[data-tour="kas-summary"]', before: toCatat, title: "Ringkasan pengeluaran", text: "Tiga lingkaran ini membandingkan belanja hari ini, minggu ini, dan bulan ini dengan batas amanmu. Hijau aman, kuning hati-hati, merah lewat batas.", mood: "think" },
+    { target: '[data-tour="cash-form"]', before: toCatat, title: "Catat kas di sini", text: "Pilih Keluar, Masuk, atau Nabung. Tulis nominal atau rincian barang, lalu pilih kategori. Kategori menentukan dompet mana yang dipakai.", mood: "idle" },
+    { target: '[data-tour="cash-form"]', before: toCatat, title: "Aku ikut mengecek", text: "Kalau nominalnya janggal, misalnya dua rupiah atau lebih besar dari uang bulananmu, aku akan menyorot kolomnya dan bertanya dulu sebelum disimpan.", mood: "ask" },
+    { target: '[data-tour="kas-today"]', before: toCatat, title: "Riwayat hari ini", text: "Setiap catatan hari ini muncul di sini. Bisa diubah atau dihapus kalau salah tulis.", mood: "wow" },
+    { target: "#buku-kas", before: toBuku, title: "Buku Kas", text: "Ringkasan dan riwayat struk ada di satu buku. Tab Hari untuk kalender, Minggu untuk catatan per hari, Bulan untuk tren.", mood: "think" },
+    { target: "#buku-kategori", before: toBuku, title: "Pengeluaran per kategori", text: "Ketuk kategori untuk melihat barang apa saja yang dibeli. Garis putus-putus adalah batas wajar yang kuhitung dari uang bulananmu.", mood: "wow" },
+    { target: "#buku-target", before: toBuku, title: "Target dan kalkulasi", text: "Atur target uang bulanan dan tabunganmu sendiri. Angka sisa mingguan dan bulanan dihitung otomatis.", mood: "idle" },
+    { target: "#buku-detektif", before: toBuku, title: "Detektif Saku", text: "Aku mencari jajan kecil yang berulang dan bisa menguras dompet tanpa terasa.", mood: "think" },
     {
-      title: "Langkah pertama: buat dompet",
-      text: "Sebelum mencatat, tentukan dulu wadah uangmu: dompet makan, transportasi, kuliah, dan lainnya. Dengan begitu setiap rupiah punya tempat.",
-      mood: "ask",
-      action: {
-        label: "Buat Dompet Sekarang",
-        onClick: () => {
-          tour.finish();
-          router.push("/app/kas/dompet");
-        },
-      },
+      before: toCatat,
+      title: noWallets ? "Langkah pertama: buat dompet" : "Siap mencatat!",
+      text: noWallets
+        ? "Sebelum mencatat, tentukan dulu wadah uangmu: dompet makan, transportasi, kuliah, dan lainnya. Dengan begitu setiap rupiah punya tempat."
+        : "Dompet, celengan, dan kebutuhan darurat ada di halaman Dompet dan Celengan. Yuk mulai catat pengeluaran pertamamu hari ini!",
+      mood: noWallets ? "ask" : "yay",
+      action: noWallets
+        ? {
+            label: "Buat Dompet Sekarang",
+            onClick: () => {
+              tour.finish();
+              router.push("/app/kas/dompet");
+            },
+          }
+        : undefined,
     },
   ];
-  const [menu, setMenu] = useState<KasMenuId>("catat");
+
   const [hot, setHot] = useState<KasMenuId | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("tab");
@@ -172,8 +191,16 @@ export function CashJournal() {
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  /* Buku Jurnal: ringkasan & riwayat struk */
-  const [tab, setTab] = useState<SummaryTab>("week");
+  /* Buku Jurnal: buku kas (ringkasan + riwayat struk), kategori, target */
+  const [tab, setTab] = useState<SummaryTab>("day");
+  const cycleStart = fin?.cycle.start ?? `${today.slice(0, 7)}-01`;
+  const cycleEnd = fin?.cycle.end ?? today;
+  const catSummary = useMemo(() => {
+    const d = topSpendCategories(userTransactions as unknown as FinTx[], { userId: profile.id, start: cycleStart, end: cycleEnd, limit: 50 });
+    const pool = fin ? Math.max(0, fin.budget.monthlyBudget - fin.budget.mandatorySavingsTarget) : 0;
+    const fair = fairCategoryLimits({ categories: d.items.map((c) => ({ name: c.category, need: c.need })).concat(cats.expense.filter((c) => !d.items.some((x) => x.category === c.name)).map((c) => ({ name: c.name, need: c.group === "need" }))), pool, wallets: fin?.wallets ?? [] });
+    return { count: d.items.length, over: d.items.filter((c) => fairStatus(c.total, fair[c.category]) === "over").length, top: d.items[0] };
+  }, [userTransactions, profile.id, cycleStart, cycleEnd, fin, cats.expense]);
   const [dayStr, setDayStr] = useState<string>(() => localDateStr());
   const [txFilter, setTxFilter] = useState<TxFilterId>("all");
   const dayTransactions = useMemo(() => userTransactions.filter((t) => t.transaction_date === dayStr), [userTransactions, dayStr]);
@@ -292,40 +319,17 @@ export function CashJournal() {
             </motion.div>
           ) : (
             <motion.div key="buku" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.2 }} className="space-y-3 min-w-0">
+              {/* 1. Buku Kas = Ringkasan Kas + Riwayat Struk (satu tempat, tanpa angka ganda) */}
               <LumiSection
-                storeKey="kas-target"
-                art="target"
-                tone="honey"
-                title="Target Bulananku"
-                subtitle="Batas belanja dan tabungan yang kamu tentukan sendiri."
-                summary={`Batas ${formatCompactRupiah(monthLimit)} • terpakai ${monthPct}%`}
-                summaryTone={monthPct >= 100 ? "bad" : monthPct >= 80 ? "warn" : "good"}
-              >
-                <MyTargetsCard userId={profile.id} />
-              </LumiSection>
-
-              <LumiSection
-                storeKey="kas-calc"
-                art="calc"
+                id="buku-kas"
+                storeKey="kas-bukukas"
+                art="receipt"
                 tone="sky"
-                title="Kalkulasi Otomatis"
-                subtitle="Batas aman harian, mingguan, dan bulanan dihitung untukmu."
-                summary={`Aman hari ini ${formatCompactRupiah(Math.max(0, report.remainingDailySafeSpend))}`}
-                summaryTone={report.remainingDailySafeSpend > 0 ? "good" : "warn"}
-                openMood="think"
+                title="Buku Kas"
+                subtitle="Riwayat struk dan ringkasan per hari, minggu, bulan."
+                summary={`Minggu ini -${formatCompactRupiah(report.totalSpentThisWeek)} • ${userTransactions.length} catatan`}
               >
-                <AutoCalcCard report={report} />
-              </LumiSection>
-
-              <LumiSection
-                storeKey="kas-ringkasan"
-                art="chart"
-                tone="matcha"
-                title="Ringkasan Kas"
-                subtitle="Uang masuk, keluar, dan tabungan per hari, minggu, bulan."
-                summary={`Bulan ini -${formatCompactRupiah(report.totalSpentThisMonth)} • +${formatCompactRupiah(report.totalIncomeThisMonth)}`}
-              >
-                <div role="tablist" aria-label="Periode ringkasan" className="grid grid-cols-3 gap-2 bg-[#F7F3EB] p-1.5 rounded-2xl border-2 border-[#E6DFD2]">
+                <div role="tablist" aria-label="Periode buku kas" className="grid grid-cols-3 gap-2 bg-[#F7F3EB] p-1.5 rounded-2xl border-2 border-[#E6DFD2]">
                   {(
                     [
                       { id: "day", label: "Hari" },
@@ -344,55 +348,77 @@ export function CashJournal() {
                       }}
                       className={cn(
                         "py-2 px-2 rounded-xl font-display text-sm font-extrabold transition-all cursor-pointer",
-                        tab === t.id ? "bg-[#7ED957] text-[#173300] border-b-[3px] border-b-[#46A302]" : "bg-white text-[#3D352E] border border-[#E6DFD2] hover:bg-[#FFFDF9]"
+                        tab === t.id ? "bg-[#38B6FF] text-white border-b-[3px] border-b-[#1E88E5]" : "bg-white text-[#3D352E] border border-[#E6DFD2] hover:bg-[#FFFDF9]"
                       )}
                     >
                       {t.label}
                     </button>
                   ))}
                 </div>
-                {tab === "day" && (
-                  <div className="space-y-3">
-                    <StreakStrip profile={profile} />
-                    <DaySummary income={todayTotals.income} expense={todayTotals.expense} saving={todayTotals.saving} dssl={report.dssl} isToday zeroSpend={zeroSpendDates.includes(today)} frozen={streakFreezeDates.includes(today)} />
-                  </div>
-                )}
-                {tab === "week" && <WeeklySummary report={report} weeklyTransactions={weeklyTransactions} />}
-                {tab === "month" && (
-                  <div className="space-y-4 min-w-0">
-                    <MonthlyTrend transactions={userTransactions as unknown as FinTx[]} userId={profile.id} today={today} monthlyBudget={profile.monthly_budget_target} savingTarget={profile.monthly_saving_target} />
-                    <MonthlySummary report={report} />
-                  </div>
-                )}
-                <CashReconcileCard userId={profile.id} />
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18 }} className="space-y-3 min-w-0">
+                    {tab === "day" && (
+                      <>
+                        <StreakStrip profile={profile} />
+                        <CashCalendar
+                          transactions={userTransactions}
+                          selected={dayStr}
+                          onSelect={(d) => {
+                            setDayStr(d);
+                            setTxFilter("all");
+                          }}
+                          today={today}
+                          freezeDates={streakFreezeDates}
+                          zeroDates={zeroSpendDates}
+                          dssl={report.dssl}
+                        />
+                        <DaySummary income={dayTotals.income} expense={dayTotals.expense} saving={dayTotals.saving} dssl={report.dssl} isToday={dayStr === today} zeroSpend={zeroSpendDates.includes(dayStr)} frozen={streakFreezeDates.includes(dayStr)} />
+                        <TxFilter value={txFilter} onChange={setTxFilter} />
+                        <TransactionDayFeed dateStr={dayStr} transactions={filteredDay} onAddClick={() => setTransactionDrawerOpen(true, dayStr)} />
+                        <CashReconcileCard userId={profile.id} />
+                      </>
+                    )}
+                    {tab === "week" && <WeekByDay transactions={weeklyTransactions} today={today} dssl={report.dssl} />}
+                    {tab === "month" && (
+                      <MonthlyTrend transactions={userTransactions as unknown as FinTx[]} userId={profile.id} today={today} monthlyBudget={profile.monthly_budget_target} savingTarget={profile.monthly_saving_target} />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
               </LumiSection>
 
+              {/* 2. Pengeluaran per kategori + batas wajar */}
               <LumiSection
-                storeKey="kas-struk"
-                art="receipt"
-                tone="white"
-                title="Riwayat Struk"
-                subtitle="Pilih tanggal di kalender untuk melihat, mengubah, atau menghapus catatan."
-                summary={`${userTransactions.length} catatan tersimpan`}
+                id="buku-kategori"
+                storeKey="kas-kategori"
+                art="chart"
+                tone="matcha"
+                title="Pengeluaran per Kategori"
+                subtitle="Ketuk kategori untuk melihat barangnya. Ada batas wajar otomatis."
+                summary={catSummary.count === 0 ? "Belum ada pengeluaran" : catSummary.over > 0 ? `${catSummary.over} kategori lewat batas wajar` : `Terbesar: ${catSummary.top?.category} (${catSummary.top?.share}%)`}
+                summaryTone={catSummary.over > 0 ? "bad" : "good"}
+                openMood="think"
               >
-                <CashCalendar
-                  transactions={userTransactions}
-                  selected={dayStr}
-                  onSelect={(d) => {
-                    setDayStr(d);
-                    setTxFilter("all");
-                  }}
-                  today={today}
-                  freezeDates={streakFreezeDates}
-                  zeroDates={zeroSpendDates}
-                  dssl={report.dssl}
-                />
-                <DaySummary income={dayTotals.income} expense={dayTotals.expense} saving={dayTotals.saving} dssl={report.dssl} isToday={dayStr === today} zeroSpend={zeroSpendDates.includes(dayStr)} frozen={streakFreezeDates.includes(dayStr)} />
-                <TxFilter value={txFilter} onChange={setTxFilter} />
-                <TransactionDayFeed dateStr={dayStr} transactions={filteredDay} onAddClick={() => setTransactionDrawerOpen(true, dayStr)} />
+                <CategorySpendList userId={profile.id} start={cycleStart} end={cycleEnd} />
               </LumiSection>
 
+              {/* 3. Target & kalkulasi otomatis */}
               <LumiSection
+                id="buku-target"
+                storeKey="kas-target"
+                art="target"
+                tone="honey"
+                title="Target & Kalkulasi"
+                subtitle="Target yang kamu tentukan dan sisa uang yang dihitung otomatis."
+                summary={`Batas ${formatCompactRupiah(monthLimit)} • terpakai ${monthPct}%`}
+                summaryTone={monthPct >= 100 ? "bad" : monthPct >= 80 ? "warn" : "good"}
+              >
+                <MyTargetsCard userId={profile.id} />
+                <AutoCalcCard report={report} compact />
+              </LumiSection>
+
+              {/* 4. Detektif Saku */}
+              <LumiSection
+                id="buku-detektif"
                 storeKey="kas-detektif"
                 art="detective"
                 tone="taro"

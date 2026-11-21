@@ -1087,9 +1087,9 @@ function SupervisorPageBody({ tourKey, childName, children }: { tourKey: string;
     { title: "Selamat datang di Pemantauan", text: `Aku Kak Lumi. Kutunjukkan cara memantau kas ${childName} dalam satu menit. Halaman ini disusun dari yang paling penting.`, mood: "yay" },
     { target: '[data-tour="sup-child"]', title: "1. Kesimpulan cepat", text: `Kondisi ${childName} hari ini dalam satu kartu: streak, batas aman harian, dan apresiasi yang bisa Anda kirim.`, mood: "wow" },
     { target: "#perlu-tindakan", title: "2. Perlu Tindakan", text: "Uang masuk yang perlu dikonfirmasi, pengajuan kebutuhan darurat, dan pinjaman Brankas menunggu di sini. Angka merah = jumlah yang menunggu.", mood: "ask" },
-    { target: '[data-tour="sup-top-categories"]', title: "3. Kategori terboros", text: "Ke mana uang paling banyak pergi bulan ini, lengkap dengan porsi kebutuhan vs keinginan dan pemakaian dana darurat.", mood: "think" },
-    { target: "#atur-anggaran", title: "4. Kartu bisa dibuka-tutup", text: "Ketuk judul kartu untuk membuka detailnya. Saat tertutup, ringkasan satu barisnya tetap terlihat.", mood: "idle" },
-    { target: "#dompet-anak", title: "5. Dompet anak", text: "Saldo setiap dompet, termasuk dana darurat dan kategori yang dibiayainya. Hanya-lihat.", mood: "wow" },
+    { target: '[data-tour="sup-top-categories"]', title: "3. Kategori terboros", text: "Ke mana uang paling banyak pergi bulan ini. Ketuk kategori untuk melihat barang-barangnya; garis putus-putus adalah batas wajar yang dihitung dari uang bulanan.", mood: "think" },
+    { target: "#atur-anggaran", title: "4. Kartu bisa dibuka-tutup", text: "Ketuk judul kartu untuk membuka detailnya. Di Atur Anggaran Anda bisa memilih uang diberikan per bulan atau per minggu.", mood: "idle" },
+    { target: "#dompet-anak", title: "5. Dompet & celengan", text: "Saldo setiap dompet dan celengan impian anak. Yang paling sering dipakai siklus ini otomatis naik ke atas. Hanya-lihat.", mood: "wow" },
     { target: "#jurnal-kalender", title: "6. Jurnal & kalender", text: "Butuh rincian per barang? Buka kartu ini untuk melihat catatan harian, mingguan, bulanan, dan kalender.", mood: "think" },
     { title: "Siap memantau!", text: "Tekan Paham agar tutorial tidak muncul lagi. Anda bisa memutarnya ulang dari tombol Tutorial.", mood: "yay" },
   ];

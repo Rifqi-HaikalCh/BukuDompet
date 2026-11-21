@@ -17,9 +17,9 @@ import { soundEffects } from "@/lib/sound-effects";
 import { cn } from "@/lib/utils";
 
 const LABEL = "block text-xs font-display font-extrabold uppercase tracking-wider text-[#7A6E65] mb-1.5";
-const QUICK_WEEKLY = [100_000, 250_000, 500_000, 750_000];
+export const QUICK_WEEKLY = [100_000, 250_000, 500_000, 750_000];
 
-function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; hint: string }[]; label: string }) {
+export function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; hint: string }[]; label: string }) {
   return (
     <div role="group" aria-label={label}>
       <p className={LABEL}>{label}</p>
