@@ -36,7 +36,20 @@ import {
 } from "@/lib/finance/habits";
 import { buildSupervisorIncome, findReconcileCandidate, reconcilePrompt, rupiah, verifiedPatch } from "@/lib/finance/income";
 import { recordedCash } from "@/lib/finance/ledger";
+import { SAVING_QUOTA_SOURCE, checkSavingSource, savingSources, type SavingSource } from "@/lib/finance/savings";
 import { buildOpenedWallets, canArchiveWallet, validateWalletPlan, type OpenVia, type PlanItem } from "@/lib/finance/opening";
+import {
+  categoriesFor,
+  categorySetIdFor,
+  isDefaultCategory,
+  isValidIconKey,
+  MAX_CATEGORY_ICONS,
+  pickCategoryColor,
+  validateCategoryName,
+  validateWalletCategories,
+  type CategoryKind,
+  type CategorySet,
+} from "@/lib/finance/categories";
 import {
   allocateToWallet,
   applyAutoSplit,
@@ -127,6 +140,20 @@ export interface FinanceState {
   wishlistItems: WishlistItem[];
   reconciliations: CashReconciliation[];
   vaultLoans: VaultLoan[];
+  /** V5.8: kategori milik tiap pengguna (bawaan + buatan sendiri - yang disembunyikan). */
+  categorySets: CategorySet[];
+
+  /* kategori <-> dompet (V5.8) */
+  addCategory: (userId: string, p: { name: string; kind: CategoryKind; group?: "need" | "want"; walletId?: string; icon?: string }) => Res & { name?: string };
+  /** V5.9: pilih ikon untuk kategori mana pun (null = kembali ke ikon bawaan). */
+  setCategoryIcon: (userId: string, name: string, icon: string | null) => Res;
+  /** Kategori buatan dihapus; kategori bawaan disembunyikan. Hubungannya ke dompet ikut dilepas. */
+  removeCategory: (userId: string, name: string) => Res;
+  restoreCategory: (userId: string, name: string) => Res;
+  /** Ganti daftar kategori sebuah dompet. Kategori tidak boleh dipakai dompet lain. */
+  setWalletCategories: (userId: string, walletId: string, p: { expense: string[]; income: string[] }) => Res;
+  /** Hubungkan satu kategori ke satu dompet (dipindahkan bila `move` dan sebelumnya di dompet lain). */
+  linkCategoryToWallet: (userId: string, category: string, kind: CategoryKind, walletId: string, opts?: { move?: boolean }) => Res;
 
   /* anggaran (Supervisor) */
   saveBudgetConfig: (userId: string, input: BudgetInput, opts?: { acknowledged?: boolean }) => Res & { warning?: BudgetWarning; errors?: Record<string, string> };
@@ -141,6 +168,8 @@ export interface FinanceState {
   /** V5.7: pemilik memilih karakter dan warna latar dompetnya. */
   setWalletSkin: (userId: string, walletId: string, skin: { character: string; bg: string }) => Res;
   allocate: (userId: string, walletId: string, delta: number) => Res;
+  /** V5.8: bagikan sampai `amount` dari uang yang belum dibagi ke dompet (dipakai pemasukan berkategori). */
+  allocateUpTo: (userId: string, walletId: string, amount: number) => Res & { allocated: number };
   autoSplit: (userId: string) => Res;
   transferBalance: (userId: string, fromId: string, toId: string, amount: number, reason: string) => Res;
   checkSpend: (userId: string, walletId: string | undefined, amount: number, category: string) => ExpenseCheck & { balance: number };
@@ -165,6 +194,10 @@ export interface FinanceState {
   addWishlist: (p: { userId: string; title: string; amount: number; category: string; need_or_want: "need" | "want"; walletId?: string }) => Res & { item?: WishlistItem };
   resolveWishlist: (id: string, decision: "bought" | "cancelled") => Res & { item?: WishlistItem };
   markReimbursed: (txId: string) => Res;
+  /** V5.9 (pengguna kas): setor ke celengan dari jatah tabungan wajib atau dari saldo dompet. */
+  saveToGoal: (p: { userId: string; goalId: string; amount: number; source: string }) => Res & { completed?: boolean };
+  /** Daftar sumber dana celengan beserta nominal yang tersedia. */
+  savingSourcesFor: (userId: string) => SavingSource[];
   reconcileCash: (userId: string, actualCash: number) => Res & { difference?: number };
   dipVault: (p: { userId: string; amount: number; reason: string; mode: "recovery" | "approval" }) => Res & { useEmergencyWallet?: boolean };
   decideVaultLoan: (id: string, approve: boolean) => Res;
@@ -285,6 +318,7 @@ const INITIAL = {
   wishlistItems: [] as WishlistItem[],
   reconciliations: [] as CashReconciliation[],
   vaultLoans: [] as VaultLoan[],
+  categorySets: [] as CategorySet[],
 };
 
 /* ───────────────────────── Store ───────────────────────── */
@@ -343,6 +377,151 @@ export const useFinanceStore = create<FinanceState>()(
         });
       },
 
+      /* ───── kategori <-> dompet (V5.8) ───── */
+
+      addCategory: (userId, p) => {
+        if (actor().id !== userId) return fail("Kategori hanya bisa diatur pemilik akun.");
+        const st = get();
+        const set0 = st.categorySets.find((c) => c.userId === userId);
+        const err = validateCategoryName(p.name, set0);
+        if (err) return fail(err);
+        const name = p.name.trim().replace(/\s+/g, " ");
+        const t = nowIso();
+        const icons = { ...(set0?.icons ?? {}) };
+        if (p.icon && isValidIconKey(p.icon)) icons[name] = p.icon;
+        const next: CategorySet = {
+          id: categorySetIdFor(userId),
+          userId,
+          hidden: set0?.hidden ?? [],
+          ...(Object.keys(icons).length > 0 ? { icons } : {}),
+          custom: [
+            ...(set0?.custom ?? []),
+            {
+              name,
+              kind: p.kind,
+              ...(p.kind === "expense" ? { group: p.group ?? "want" } : {}),
+              color: pickCategoryColor((set0?.custom.length ?? 0) + name.length),
+              createdAt: t,
+            },
+          ],
+          updatedAt: t,
+        };
+        set({ categorySets: replaceById(st.categorySets, next) });
+        if (p.walletId) {
+          const r = get().linkCategoryToWallet(userId, name, p.kind, p.walletId);
+          if (!r.success) return { ...ok(`Kategori "${name}" dibuat, tapi belum terhubung: ${r.message}`), name };
+          return { ...ok(`Kategori "${name}" dibuat dan terhubung ke dompet.`), name };
+        }
+        return { ...ok(`Kategori "${name}" dibuat.`), name };
+      },
+
+      removeCategory: (userId, name) => {
+        if (actor().id !== userId) return fail("Kategori hanya bisa diatur pemilik akun.");
+        const st = get();
+        const set0 = st.categorySets.find((c) => c.userId === userId);
+        const isCustom = (set0?.custom ?? []).some((c) => c.name === name);
+        const isDefault = isDefaultCategory(name);
+        if (!isCustom && !isDefault) return fail("Kategori tidak ditemukan.");
+        const kindOf: CategoryKind = categoriesFor(set0, "income").some((c) => c.name === name) ? "income" : "expense";
+        if (categoriesFor(set0, kindOf).filter((c) => c.name !== name).length === 0) return fail("Sisakan minimal satu kategori.");
+        const t = nowIso();
+        const icons = { ...(set0?.icons ?? {}) };
+        if (isCustom) delete icons[name];
+        const next: CategorySet = {
+          id: categorySetIdFor(userId),
+          userId,
+          ...(Object.keys(icons).length > 0 ? { icons } : {}),
+          custom: (set0?.custom ?? []).filter((c) => c.name !== name),
+          hidden: isDefault ? [...new Set([...(set0?.hidden ?? []), name])] : (set0?.hidden ?? []),
+          updatedAt: t,
+        };
+        // Lepas dari dompet milik sendiri. Catatan lama tidak diubah (nama kategorinya tetap tampil di riwayat).
+        const wallets = st.subWallets.map((w) =>
+          w.userId === userId && (w.categories.includes(name) || (w.incomeCategories ?? []).includes(name))
+            ? { ...w, categories: w.categories.filter((c) => c !== name), incomeCategories: (w.incomeCategories ?? []).filter((c) => c !== name), updatedAt: t }
+            : w,
+        );
+        set({ categorySets: replaceById(st.categorySets, next), subWallets: wallets });
+        return ok(isDefault ? `"${name}" disembunyikan. Catatan lama tetap aman.` : `"${name}" dihapus. Catatan lama tetap aman.`);
+      },
+
+      setCategoryIcon: (userId, name, icon) => {
+        if (actor().id !== userId) return fail("Kategori hanya bisa diatur pemilik akun.");
+        if (icon !== null && !isValidIconKey(icon)) return fail("Ikon tidak dikenal.");
+        const st = get();
+        const set0 = st.categorySets.find((c) => c.userId === userId);
+        const known = [...categoriesFor(set0, "expense"), ...categoriesFor(set0, "income")].some((c) => c.name === name);
+        if (!known) return fail("Kategori tidak ditemukan.");
+        const icons = { ...(set0?.icons ?? {}) };
+        if (icon) icons[name] = icon;
+        else delete icons[name];
+        if (Object.keys(icons).length > MAX_CATEGORY_ICONS) return fail("Terlalu banyak ikon pilihan.");
+        const next: CategorySet = {
+          id: categorySetIdFor(userId),
+          userId,
+          custom: set0?.custom ?? [],
+          hidden: set0?.hidden ?? [],
+          icons,
+          updatedAt: nowIso(),
+        };
+        set({ categorySets: replaceById(st.categorySets, next) });
+        return ok(icon ? `Ikon "${name}" diganti.` : `Ikon "${name}" kembali ke bawaan.`);
+      },
+
+      restoreCategory: (userId, name) => {
+        if (actor().id !== userId) return fail("Kategori hanya bisa diatur pemilik akun.");
+        const st = get();
+        const set0 = st.categorySets.find((c) => c.userId === userId);
+        if (!set0 || !set0.hidden.includes(name)) return fail("Kategori ini tidak disembunyikan.");
+        set({ categorySets: replaceById(st.categorySets, { ...set0, hidden: set0.hidden.filter((h) => h !== name), updatedAt: nowIso() }) });
+        return ok(`"${name}" dipakai lagi.`);
+      },
+
+      setWalletCategories: (userId, walletId, p) => {
+        if (actor().id !== userId) return fail("Dompet hanya bisa diatur pemiliknya.");
+        const st = get();
+        const err = validateWalletCategories({
+          wallets: st.subWallets,
+          userId,
+          walletId,
+          expense: p.expense,
+          income: p.income,
+          set: st.categorySets.find((c) => c.userId === userId),
+        });
+        if (err) return fail(err);
+        const t = nowIso();
+        set({ subWallets: st.subWallets.map((w) => (w.id === walletId ? { ...w, categories: [...p.expense], incomeCategories: [...p.income], updatedAt: t } : w)) });
+        return ok("Kategori dompet tersimpan.");
+      },
+
+      linkCategoryToWallet: (userId, category, kind, walletId, opts) => {
+        if (actor().id !== userId) return fail("Dompet hanya bisa diatur pemiliknya.");
+        const st = get();
+        const target = st.subWallets.find((w) => w.id === walletId && w.userId === userId && !w.archived);
+        if (!target) return fail("Dompet tidak ditemukan.");
+        const field = (w: SubWallet) => (kind === "expense" ? w.categories : (w.incomeCategories ?? []));
+        const owner = st.subWallets.find((w) => w.userId === userId && !w.archived && w.id !== walletId && field(w).includes(category));
+        if (owner && !opts?.move) return fail(`"${category}" sudah dipakai ${owner.name}. Satu kategori hanya boleh masuk satu dompet.`);
+        const t = nowIso();
+        const withField = (w: SubWallet, list: string[]): SubWallet =>
+          kind === "expense" ? { ...w, categories: list, updatedAt: t } : { ...w, incomeCategories: list, updatedAt: t };
+        let wallets = st.subWallets;
+        if (owner) wallets = wallets.map((w) => (w.id === owner.id ? withField(w, field(w).filter((c) => c !== category)) : w));
+        const tgt = wallets.find((w) => w.id === walletId) as SubWallet;
+        const list = field(tgt).includes(category) ? field(tgt) : [...field(tgt), category];
+        const err = validateWalletCategories({
+          wallets,
+          userId,
+          walletId,
+          expense: kind === "expense" ? list : tgt.categories,
+          income: kind === "income" ? list : (tgt.incomeCategories ?? []),
+          set: st.categorySets.find((c) => c.userId === userId),
+        });
+        if (err) return fail(err);
+        set({ subWallets: wallets.map((w) => (w.id === walletId ? withField(w, list) : w)) });
+        return ok(owner ? `"${category}" dipindah dari ${owner.name} ke ${target.name}.` : `"${category}" terhubung ke ${target.name}.`);
+      },
+
       /* ───── sub-dompet ───── */
 
       ensureWallets: (userId) => {
@@ -377,7 +556,8 @@ export const useFinanceStore = create<FinanceState>()(
         if (!prof || !isChildRole(prof.role)) return fail("Akun tidak ditemukan.");
         const st = get();
         const ctx = contextFor(st, userId);
-        const check = validateWalletPlan(items, { free: ctx.unallocated, existing: st.subWallets, userId });
+        const known = categoriesFor(st.categorySets.find((c) => c.userId === userId), "expense").map((c) => c.name);
+        const check = validateWalletPlan(items, { free: ctx.unallocated, existing: st.subWallets, userId, known });
         if (!check.ok) return fail(check.error);
         const t = nowIso();
         const fresh = buildOpenedWallets({
@@ -433,6 +613,15 @@ export const useFinanceStore = create<FinanceState>()(
         if (!r.ok) return fail(r.error);
         set({ subWallets: r.wallets });
         return ok(delta > 0 ? "Uang dibagi ke dompet." : "Alokasi dompet dikurangi.");
+      },
+
+      allocateUpTo: (userId, walletId, amount) => {
+        const st = get();
+        const ctx = contextFor(st, userId);
+        const take = Math.min(Math.round(amount), Math.max(0, Math.floor(ctx.unallocated)));
+        if (!(take > 0)) return { ...fail("Belum ada uang yang bisa dibagi."), allocated: 0 };
+        const r = get().allocate(userId, walletId, take);
+        return { ...r, allocated: r.success ? take : 0 };
       },
 
       autoSplit: (userId) => {
@@ -687,6 +876,34 @@ export const useFinanceStore = create<FinanceState>()(
         return { ...ok("Keinginan dibatalkan."), item: next };
       },
 
+      savingSourcesFor: (userId) => {
+        const ctx = contextFor(get(), userId);
+        return savingSources({
+          userId,
+          txs: main.getState().transactions as FinTx[],
+          range: { start: ctx.cycle.start, end: ctx.cycle.end },
+          mandatoryNow: ctx.mandatoryNow,
+          wallets: ctx.wallets,
+          today: localDateStr(),
+        });
+      },
+
+      saveToGoal: (p) => {
+        if (actor().id !== p.userId) return fail("Celengan hanya bisa diisi pemiliknya.");
+        const amount = Math.round(Number(p.amount));
+        const src = get().savingSourcesFor(p.userId).find((s) => s.id === p.source);
+        const err = checkSavingSource(src, amount);
+        if (err) return fail(err);
+        const r = fam.getState().depositToGoal({
+          userId: p.userId,
+          goalId: p.goalId,
+          amount,
+          ...(p.source !== SAVING_QUOTA_SOURCE ? { walletId: p.source } : {}),
+        });
+        if (!r.success) return fail(r.message);
+        return { ...ok(`${r.message} Diambil dari ${src!.label}.`), completed: r.completed };
+      },
+
       markReimbursed: (txId) => {
         const m = main.getState();
         const tx = m.transactions.find((t) => t.id === txId);
@@ -777,6 +994,7 @@ export const useFinanceStore = create<FinanceState>()(
         wishlistItems: s.wishlistItems,
         reconciliations: s.reconciliations,
         vaultLoans: s.vaultLoans,
+        categorySets: s.categorySets,
       }),
     },
   ),

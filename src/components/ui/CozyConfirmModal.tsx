@@ -25,6 +25,8 @@ export interface CozyConfirmModalProps {
   mochiMood?: MochiMood;
   mochiStage?: MochiStage;
   badgeText?: string;
+  /** Rincian tambahan di bawah deskripsi (mis. daftar barang yang akan dihapus/diubah). */
+  children?: React.ReactNode;
 }
 
 export function CozyConfirmModal({
@@ -39,6 +41,7 @@ export function CozyConfirmModal({
   mochiMood = "happy",
   mochiStage = 3,
   badgeText,
+  children,
 }: CozyConfirmModalProps) {
   return (
     <AnimatePresence>
@@ -84,6 +87,8 @@ export function CozyConfirmModal({
                 {description}
               </p>
             </div>
+
+            {children && <div className="text-left max-h-[38dvh] overflow-y-auto">{children}</div>}
 
             <div className="grid grid-cols-2 gap-2.5 pt-2">
               <TactileButton

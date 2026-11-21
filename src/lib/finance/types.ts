@@ -87,6 +87,8 @@ export interface SubWallet {
   cycleKey: string;
   /** Kategori pengeluaran yang otomatis diarahkan ke dompet ini. */
   categories: string[];
+  /** V5.8: kategori pemasukan yang otomatis dibagikan ke dompet ini saat dicatat. */
+  incomeCategories?: string[];
   isLocked?: boolean;
   /** Dompet komitmen terkunci sampai tanggal ini (`YYYY-MM-DD`). */
   lockUntil?: string;

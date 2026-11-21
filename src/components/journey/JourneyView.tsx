@@ -31,6 +31,7 @@ import { TactileButton, CozyCard, ChunkyProgressBar, RollingNumber, formatRupiah
 import { SchoolArcadeHub } from "@/components/schoolchild/SchoolArcadeHub";
 import { KidStoryPage } from "@/components/schoolchild/KidStoryPage";
 import { KidMenuArt, type KidMenuId } from "@/components/schoolchild/KidArt";
+import { TutorialButton, TutorialTour, useTutorial, type TourStep } from "@/components/tutorial/TutorialTour";
 import { SavingsVaultPanel } from "@/components/user/SavingsVaultModal";
 import { DetectiveInvestigation, owlMoodFromReport } from "@/components/journey/DetectiveInvestigation";
 import { PodLegend, PodPopover, KidDayFeed, type PodSummary } from "@/components/journey/PodInfo";
@@ -88,6 +89,7 @@ export function JourneyView({ lock, tab }: { lock?: "map" | "dompet" | "detectiv
     renamePet,
   } = useBukuDompetStore();
   const stories = useFamilyStore((s) => s.stories);
+  const arcadePlays = useFamilyStore((s) => s.arcadePlays);
 
   const userProfile =
     (isChildRole(currentRole)
@@ -97,6 +99,17 @@ export function JourneyView({ lock, tab }: { lock?: "map" | "dompet" | "detectiv
     profiles[0];
 
   const isKid = userProfile.role === "schoolchild";
+  // Mode tutorial anak: muncul bila belum pernah bermain game maupun bercerita.
+  const kidIsNew = isKid && currentRole === "schoolchild" && !stories.some((s) => s.userId === userProfile.id) && !arcadePlays.some((p) => p.userId === userProfile.id);
+  const kidTour = useTutorial(`kid-${userProfile.id}`, kidIsNew);
+  const kidSteps: TourStep[] = [
+    { title: "Hai, aku Kak Lumi!", text: "Yuk kenalan dengan tempat bermainmu. Tekan Jeda kalau mau baca pelan-pelan ya!", mood: "yay" },
+    { target: '[data-tour="kid-menu-story"]', title: "Cerita Kamu", text: "Tulis cerita harimu di sini. Setiap cerita membuat hewan peliharaanmu senang!", mood: "wow" },
+    { target: '[data-tour="kid-menu-games"]', title: "Games", text: "Main sambil belajar hitung uang dan menabung. Makin pintar, makin banyak bintang!", mood: "yay" },
+    { target: '[data-tour="kid-menu-piggy"]', title: "Celengan", text: "Simpan koinmu untuk impian, misalnya mainan atau buku baru.", mood: "think" },
+    { target: '[data-tour="kid-menu-map"]', title: "Peta", text: "Lihat seberapa jauh petualanganmu. Setiap hari mencatat, kamu maju satu langkah!", mood: "wow" },
+    { title: "Ayo mulai!", text: "Coba tulis cerita pertamamu atau mainkan satu game. Aku tunggu ya!", mood: "yay" },
+  ];
   const isCold = Boolean(userProfile.isColdStreakMode);
 
   const userTransactions = useMemo(() => transactions.filter((t) => t.user_id === userProfile.id), [transactions, userProfile.id]);
@@ -452,6 +465,11 @@ export function JourneyView({ lock, tab }: { lock?: "map" | "dompet" | "detectiv
 
       {/* 3. Menu Cerita anak: empat kartu bergambar (Cerita Kamu, Games, Celengan, Peta) */}
       {!lock && isKid && (
+        <>
+        <div className="flex justify-end -mb-1">
+          <TutorialButton onClick={kidTour.replay} />
+        </div>
+        <TutorialTour open={kidTour.open} steps={kidSteps} title="Tutorial" finishLabel="Ayo mulai!" onExit={kidTour.exit} onFinish={kidTour.finish} />
         <div role="tablist" aria-label="Menu Cerita" className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {KID_MENU.map((m) => {
             const on = mainTab === m.id;
@@ -460,6 +478,7 @@ export function JourneyView({ lock, tab }: { lock?: "map" | "dompet" | "detectiv
                 key={m.id}
                 type="button"
                 role="tab"
+                data-tour={`kid-menu-${m.id}`}
                 aria-selected={on}
                 onClick={() => {
                   soundEffects.tactileClick();
@@ -486,6 +505,7 @@ export function JourneyView({ lock, tab }: { lock?: "map" | "dompet" | "detectiv
             );
           })}
         </div>
+        </>
       )}
 
       {/* Tab utama dewasa (tampilan lengkap lama) */}

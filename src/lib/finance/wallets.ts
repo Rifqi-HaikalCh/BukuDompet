@@ -82,6 +82,8 @@ export function walletSpent(w: Pick<SubWallet, "id" | "type">, txs: readonly Fin
   for (const t of txs) {
     if (t.walletId !== w.id || !isCounted(t) || !inRange(t.transaction_date, bounded)) continue;
     if (t.type === "expense") sum += netAmount(t);
+    // V5.9: setoran celengan yang diambil dari dompet ini ikut mengurangi saldonya.
+    else if (t.type === "saving") sum += Number(t.total_amount) || 0;
     else if (t.type === "adjustment") sum += (t.adjustmentDirection === "gain" ? -1 : 1) * (Number(t.total_amount) || 0);
   }
   return sum;

@@ -99,7 +99,8 @@ export function recommendWalletPlan(a: { free: number; txs: readonly FinTx[]; us
 export type PlanCheck = { ok: true } | { ok: false; error: string };
 
 /** Aturan zero-sum + kerapian: nama unik, kategori tidak ganda, total tidak melebihi uang yang belum dibagi. */
-export function validateWalletPlan(items: readonly PlanItem[], a: { free: number; existing: readonly SubWallet[]; userId: string }): PlanCheck {
+export function validateWalletPlan(items: readonly PlanItem[], a: { free: number; existing: readonly SubWallet[]; userId: string; known?: readonly string[] }): PlanCheck {
+  const known = a.known ?? KNOWN_EXPENSE_CATEGORIES;
   if (items.length === 0) return { ok: false, error: "Pilih atau buat minimal satu dompet." };
   const live = a.existing.filter((w) => w.userId === a.userId && !w.archived && isAllocatable(w));
   const names = new Set(live.map((w) => w.name.trim().toLowerCase()));
@@ -120,7 +121,7 @@ export function validateWalletPlan(items: readonly PlanItem[], a: { free: number
       if (it.type === "emergency") return { ok: false, error: "Dompet darurat sudah tersedia sebagai dompet bawaan." };
     }
     for (const c of it.categories) {
-      if (!KNOWN_EXPENSE_CATEGORIES.includes(c)) return { ok: false, error: `Kategori "${c}" tidak dikenal.` };
+      if (!known.includes(c)) return { ok: false, error: `Kategori "${c}" tidak dikenal.` };
       const owner = cats.get(c);
       if (owner) return { ok: false, error: `Kategori "${c}" sudah dipakai ${owner}. Satu kategori hanya boleh masuk satu dompet.` };
       cats.set(c, name);

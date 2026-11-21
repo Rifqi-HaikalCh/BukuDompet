@@ -40,8 +40,10 @@ export interface TransactionRecord {
   created_at: string;
   items?: TransactionItem[];
   /* ── Versi 5.6 — semua opsional agar catatan lama tetap valid ── */
-  /** Sub-dompet sumber pengeluaran. */
+  /** Sub-dompet sumber pengeluaran (V5.9: juga sumber dana setoran celengan). */
   walletId?: string;
+  /** V5.9: celengan tujuan untuk `type: "saving"`. */
+  goalId?: string;
   /** Pemasukan dari anak berstatus `pending_supervisor` sampai dikonfirmasi Supervisor. */
   verificationStatus?: "verified" | "pending_supervisor" | "rejected";
   createdByRole?: "child" | "supervisor";
@@ -61,6 +63,11 @@ export interface TransactionRecord {
    * poin/XP, tidak menyentuh streak, misi, dan tidak mengubah Peta Perjalanan.
    */
   backdated?: boolean;
+  /**
+   * V5.8: satu struk belanja yang barangnya beda kategori dipecah menjadi beberapa catatan (satu per kategori).
+   * Semua pecahan berbagi id ini agar bisa ditampilkan sebagai "1 struk" dan tidak menghabiskan kuota poin berkali-kali.
+   */
+  receiptGroupId?: string;
 }
 
 export const EXPENSE_CATEGORIES: {

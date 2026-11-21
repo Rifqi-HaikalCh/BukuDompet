@@ -11,7 +11,8 @@ import { FIELD_CLASS, MoneyInput, toInt } from "@/components/ui/MoneyInput";
 import { GlyphInline } from "@/components/illustrations/GlyphIcons";
 import { useFinanceStore } from "@/store/useFinanceStore";
 import { CHAT_WEBP_OPTIONS, convertImageToWebp } from "@/lib/webp-converter";
-import { GRANT_CATEGORIES, itemsTotal } from "@/lib/finance/grants";
+import { itemsTotal, suggestGrantCategory } from "@/lib/finance/grants";
+import { useUserCategories } from "@/lib/use-categories";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import type { GrantRequest } from "@/lib/finance/types";
@@ -70,7 +71,12 @@ function PhotoPicker({ value, onChange, label }: { value: string | undefined; on
 export function GrantRequestSheet({ open, onOpenChange, userId }: { open: boolean; onOpenChange: (o: boolean) => void; userId: string }) {
   const submit = useFinanceStore((s) => s.submitGrant);
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState(GRANT_CATEGORIES[0]);
+  const cats = useUserCategories(userId);
+  const names = cats.expense.map((c) => c.name);
+  const [picked, setPicked] = useState<string | null>(null);
+  const category = picked && names.includes(picked) ? picked : suggestGrantCategory(names) ?? "Lainnya";
+  const setCategory = setPicked;
+  const regular = cats.owners.expense.get(category);
   const [rows, setRows] = useState<Row[]>([{ label: "", amount: "" }]);
   const [note, setNote] = useState("");
   const [photo, setPhoto] = useState<string | undefined>();
@@ -126,12 +132,19 @@ export function GrantRequestSheet({ open, onOpenChange, userId }: { open: boolea
           <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Buku praktikum semester ini" className={FIELD_CLASS} />
         </label>
         <label className="block">
-          <span className="block mb-1 text-xs font-display font-extrabold text-[#7A6E65]">Kategori</span>
+          <span className="block mb-1 text-xs font-display font-extrabold text-[#7A6E65]">Dicatat sebagai kategori</span>
           <select value={category} onChange={(e) => setCategory(e.target.value)} className={FIELD_CLASS}>
-            {GRANT_CATEGORIES.map((c) => (
+            {names.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
+          <span className="mt-1.5 flex items-start gap-1.5 rounded-xl bg-[#F4EEFF] border border-[#E3CCFF] px-2.5 py-2 text-[11px] font-bold text-[#5B2A86] leading-snug">
+            <GlyphInline name="gift" className="w-3.5 h-3.5 shrink-0 mt-px" />
+            <span>
+              Setelah disetujui, belanja berkategori <b>{category}</b> otomatis dibayar dari dana darurat ini dulu
+              {regular ? `, baru dari ${regular.name} bila dananya habis` : ""}. Supervisor bisa melihat ke mana uangnya dipakai.
+            </span>
+          </span>
         </label>
         <div className="space-y-2">
           <p className="text-xs font-display font-extrabold text-[#7A6E65]">Rincian barang</p>

@@ -321,6 +321,15 @@ const RAW_ADAPTERS: CollectionAdapter[] = [
     ownerOf: fieldOwner("userId"),
   }),
   arrayAdapter({
+    // V5.8: kategori milik pengguna (satu dokumen `cs-<userId>`). Hanya pemilik yang menulis.
+    name: "category_sets",
+    get: () => fin.getState().categorySets as unknown as Rec[],
+    set: (v) => fin.setState({ categorySets: v as never }),
+    order: "append",
+    ownerOf: fieldOwner("userId"),
+    ownerOnly: true,
+  }),
+  arrayAdapter({
     name: "grant_requests",
     get: () => fin.getState().grantRequests as unknown as Rec[],
     set: (v) => fin.setState({ grantRequests: v as never }),
@@ -409,7 +418,7 @@ export function syncedSlicesChanged(): {
       "stories", "goals", "arcadePlays", "arcadeProgress", "arcadeSessions", "arcadeDaily", "arcadeLimits",
       "questClaims", "medalClaims", "feedPosts", "chat", "reminders", "feedCycleStartDate",
     ],
-    fin: ["budgetConfigs", "subWallets", "grantRequests", "monthlyClosings", "wishlistItems", "reconciliations", "vaultLoans"],
+    fin: ["budgetConfigs", "subWallets", "grantRequests", "monthlyClosings", "wishlistItems", "reconciliations", "vaultLoans", "categorySets"],
   };
 }
 

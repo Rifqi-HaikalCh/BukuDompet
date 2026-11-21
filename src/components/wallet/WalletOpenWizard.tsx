@@ -14,8 +14,9 @@ import { GlyphInline } from "@/components/illustrations/GlyphIcons";
 import { WalletIllustration } from "@/components/wallet/WalletIllustration";
 import { useBukuDompetStore } from "@/store/useBukuDompetStore";
 import { useFinanceStore } from "@/store/useFinanceStore";
-import { recommendWalletPlan, validateWalletPlan, KNOWN_EXPENSE_CATEGORIES, MAX_CUSTOM_WALLETS, MAX_WALLET_NAME, type OpenVia, type PlanItem, type PlanType } from "@/lib/finance/opening";
+import { recommendWalletPlan, validateWalletPlan, MAX_CUSTOM_WALLETS, MAX_WALLET_NAME, type OpenVia, type PlanItem, type PlanType } from "@/lib/finance/opening";
 import { WALLET_PRESETS, isAllocatable } from "@/lib/finance/wallets";
+import { useUserCategories } from "@/lib/use-categories";
 import { localDateStr } from "@/lib/dates";
 import { fireCozyConfetti, soundEffects } from "@/lib/sound-effects";
 import { notify } from "@/lib/notify";
@@ -55,6 +56,8 @@ export function WalletOpenWizard({ userId, open, onOpenChange, ctx }: { userId: 
   const [edited, setEdited] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [created, setCreated] = useState<string[]>([]);
+  const userCats = useUserCategories(userId);
+  const knownCats = userCats.expense.map((c) => c.name);
 
   const free = Math.max(0, ctx.unallocated);
   const rec = useMemo(
@@ -116,7 +119,7 @@ export function WalletOpenWizard({ userId, open, onOpenChange, ctx }: { userId: 
     const items: PlanItem[] = rows
       .filter((r) => r.on)
       .map((r) => ({ key: r.key, name: r.name, type: r.type, categories: r.categories, allocated: toInt(r.amount), reason: r.reason, custom: r.custom }));
-    const check = validateWalletPlan(items, { free, existing: allWallets, userId });
+    const check = validateWalletPlan(items, { free, existing: allWallets, userId, known: knownCats });
     if (!check.ok) {
       setErr(check.error);
       soundEffects.detectiveBuzz();
@@ -265,7 +268,7 @@ export function WalletOpenWizard({ userId, open, onOpenChange, ctx }: { userId: 
                                 <div>
                                   <p className="text-[11px] font-display font-extrabold text-[#7A6E65] mb-1">Kategori yang masuk dompet ini</p>
                                   <div className="flex flex-wrap gap-1.5">
-                                    {KNOWN_EXPENSE_CATEGORIES.map((c) => {
+                                    {knownCats.map((c) => {
                                       const sel = r.categories.includes(c);
                                       const dis = !sel && taken.has(c);
                                       return (

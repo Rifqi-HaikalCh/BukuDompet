@@ -8,6 +8,34 @@ import type { GrantItem, GrantRequest, GrantStatus, SubWallet } from "./types";
 
 export const GRANT_CATEGORIES = ["Sekolah & Perlengkapan", "Kegiatan & Acara", "Kesehatan", "Hobi & Peralatan", "Lainnya"];
 
+/**
+ * V5.9: kategori pengajuan memakai kategori pengeluaran milik pengguna (mis. "Kebutuhan Kuliah"). Selama dana
+ * darurat yang disetujui masih cukup, pengeluaran berkategori sama otomatis dibayar dari dompet darurat itu,
+ * sehingga alur uangnya tetap tercatat dan Supervisor bisa melihat tambahan biaya itu masuk ke mana.
+ */
+export function grantWalletForCategory<W extends { userId: string; linkedGrantId?: string; balance: number; archived?: boolean }>(a: {
+  wallets: readonly W[];
+  grants: readonly GrantRequest[];
+  userId: string;
+  category: string;
+  amount: number;
+}): W | undefined {
+  if (!a.category || !(a.amount > 0)) return undefined;
+  const live = new Set(a.grants.filter((g) => g.userId === a.userId && g.status === "disbursed" && g.category === a.category).map((g) => g.id));
+  if (live.size === 0) return undefined;
+  return a.wallets.find((w) => w.userId === a.userId && !w.archived && w.linkedGrantId !== undefined && live.has(w.linkedGrantId) && w.balance >= a.amount);
+}
+
+/** Kategori bawaan yang paling cocok untuk pengajuan darurat (kuliah/sekolah/kegiatan/bermain). */
+export function suggestGrantCategory(names: readonly string[]): string | undefined {
+  const order = [/kuliah|kampus|sekolah|pendidikan|belajar/i, /kegiatan|acara|organisasi/i, /main|hobi|hiburan/i];
+  for (const re of order) {
+    const hit = names.find((n) => re.test(n));
+    if (hit) return hit;
+  }
+  return names[0];
+}
+
 /** Peringkat status untuk merge: status lanjut tidak boleh ditimpa salinan lama. */
 export const GRANT_RANK: Record<GrantStatus, number> = { pending: 0, rejected: 1, disbursed: 1, settled: 2 };
 

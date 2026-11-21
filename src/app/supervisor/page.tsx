@@ -15,6 +15,9 @@ import { SupervisorShell } from "@/components/supervisor/SupervisorShell";
 import { KidMonitorPanel } from "@/components/supervisor/KidMonitorPanel";
 import { SupervisorFinancePanel } from "@/components/supervisor/SupervisorFinancePanel";
 import { ChildSummaryCard } from "@/components/supervisor/ChildSummaryCard";
+import { TopCategoriesCard } from "@/components/supervisor/TopCategoriesCard";
+import { LumiSection } from "@/components/ui/LumiSection";
+import { TutorialButton, TutorialTour, useTutorial, type TourStep } from "@/components/tutorial/TutorialTour";
 import { localDateStr } from "@/lib/dates";
 import {
   analyzeSpendingDetective,
@@ -425,6 +428,7 @@ export default function SupervisorDashboardPage() {
   if (!supervisorChildChosen) return null;
 
   return (
+    <SupervisorPageBody tourKey={`supervisor-${activeSupervisor.id}`} childName={inspectedUser.display_name}>
     <SupervisorShell active="monitor">
       <CozyConfirmModal
         open={confirmCheerOpen}
@@ -443,6 +447,7 @@ export default function SupervisorDashboardPage() {
             ZONA 1 — KARTU KESIMPULAN CEPAT ORANG TUA (EXECUTIVE SUMMARY)
            ============================================================ */}
         <section className="space-y-4 min-w-0 max-w-full">
+          <div data-tour="sup-child">
           <ChildSummaryCard
             user={inspectedUser}
             assignedUsers={assignedUsers}
@@ -458,13 +463,29 @@ export default function SupervisorDashboardPage() {
             }}
             cheer={{ note: customCheerNote, setNote: setCustomCheerNote, already: alreadyCheeredToday, count: supervisorCheersCount, message: cheerMessage, onSend: () => setConfirmCheerOpen(true) }}
           />
+          </div>
 
           {isKid && <KidMonitorPanel user={inspectedUser} />}
 
-          {isChildRole(inspectedUser.role) && <SupervisorFinancePanel user={inspectedUser} />}
-
-          {/* 3 Clean White Metric Cards below Executive Summary (No truncate on Rupiah!) */}
-          {!isKid && (
+          {/* Urutan prioritas orang tua (V5.9): 1) ringkasan anak 2) Perlu Tindakan 3) kategori terboros
+              4) angka hari/minggu/bulan 5) anggaran, dompet, uang masuk 6) jurnal & kalender rinci. */}
+          {isChildRole(inspectedUser.role) && (
+            <SupervisorFinancePanel
+              user={inspectedUser}
+              insight={
+                !isKid ? (
+                  <div className="space-y-4">
+                    <TopCategoriesCard userId={inspectedUser.id} name={inspectedUser.display_name} />
+                    <LumiSection
+                      title="Angka Hari Ini, Minggu, Bulan"
+                      subtitle="Pengeluaran dibanding batas aman."
+                      art="chart"
+                      tone="sky"
+                      defaultOpen
+                      storeKey="sup-metrics"
+                      summary={`Hari ini ${formatRupiah(report.todayTotalSpend)} • minggu ini ${formatRupiah(report.totalSpentThisWeek)}`}
+                      summaryTone={report.dssl > 0 && report.todayTotalSpend > report.dssl ? "bad" : "neutral"}
+                    >
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
             {/* Card 1: Pengeluaran Hari Ini */}
             <CozyCard tone="white" className="p-4 space-y-2">
@@ -530,6 +551,11 @@ export default function SupervisorDashboardPage() {
               </div>
             </CozyCard>
           </div>
+                    </LumiSection>
+                  </div>
+                ) : undefined
+              }
+            />
           )}
         </section>
 
@@ -537,7 +563,16 @@ export default function SupervisorDashboardPage() {
             ZONA 2 — JURNAL KAS & KALENDER TRANSPARAN (4 TAB TERSTRUKTUR)
            ============================================================ */}
         {!isKid && (
-        <CozyCard tone="white" className="p-4 sm:p-6 space-y-5">
+        <LumiSection
+          id="jurnal-kalender"
+          title="Jurnal & Kalender Rinci"
+          subtitle="Setiap catatan per barang, per hari, minggu, dan bulan."
+          art="calendar"
+          storeKey="sup-journal"
+          summary={`${todayTransactions.length} catatan hari ini`}
+          className="mt-4"
+        >
+        <div className="space-y-5">
           {/* Header & Segmented Control */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b-2 border-[#E6DFD2] pb-4">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1033,10 +1068,39 @@ export default function SupervisorDashboardPage() {
               </div>
             </div>
           )}
-        </CozyCard>
+        </div>
+        </LumiSection>
         )}
 
       </SupervisorShell>
+    </SupervisorPageBody>
+  );
+}
+
+/**
+ * Mode tutorial Supervisor (V5.9): muncul sampai Supervisor menekan "Paham", menyorot bagian halaman
+ * sesuai urutan prioritas pemantauan.
+ */
+function SupervisorPageBody({ tourKey, childName, children }: { tourKey: string; childName: string; children: React.ReactNode }) {
+  const tour = useTutorial(tourKey, true, 900);
+  const steps: TourStep[] = [
+    { title: "Selamat datang di Pemantauan", text: `Aku Kak Lumi. Kutunjukkan cara memantau kas ${childName} dalam satu menit. Halaman ini disusun dari yang paling penting.`, mood: "yay" },
+    { target: '[data-tour="sup-child"]', title: "1. Kesimpulan cepat", text: `Kondisi ${childName} hari ini dalam satu kartu: streak, batas aman harian, dan apresiasi yang bisa Anda kirim.`, mood: "wow" },
+    { target: "#perlu-tindakan", title: "2. Perlu Tindakan", text: "Uang masuk yang perlu dikonfirmasi, pengajuan kebutuhan darurat, dan pinjaman Brankas menunggu di sini. Angka merah = jumlah yang menunggu.", mood: "ask" },
+    { target: '[data-tour="sup-top-categories"]', title: "3. Kategori terboros", text: "Ke mana uang paling banyak pergi bulan ini, lengkap dengan porsi kebutuhan vs keinginan dan pemakaian dana darurat.", mood: "think" },
+    { target: "#atur-anggaran", title: "4. Kartu bisa dibuka-tutup", text: "Ketuk judul kartu untuk membuka detailnya. Saat tertutup, ringkasan satu barisnya tetap terlihat.", mood: "idle" },
+    { target: "#dompet-anak", title: "5. Dompet anak", text: "Saldo setiap dompet, termasuk dana darurat dan kategori yang dibiayainya. Hanya-lihat.", mood: "wow" },
+    { target: "#jurnal-kalender", title: "6. Jurnal & kalender", text: "Butuh rincian per barang? Buka kartu ini untuk melihat catatan harian, mingguan, bulanan, dan kalender.", mood: "think" },
+    { title: "Siap memantau!", text: "Tekan Paham agar tutorial tidak muncul lagi. Anda bisa memutarnya ulang dari tombol Tutorial.", mood: "yay" },
+  ];
+  return (
+    <>
+      {children}
+      <div className="fixed bottom-24 right-4 z-40 lg:bottom-6">
+        <TutorialButton onClick={tour.replay} className="shadow-lg" />
+      </div>
+      <TutorialTour open={tour.open} steps={steps} title="Tutorial Supervisor" finishLabel="Paham" onExit={tour.exit} onFinish={tour.finish} />
+    </>
   );
 }
 

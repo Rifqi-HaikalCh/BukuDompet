@@ -13,6 +13,8 @@ const suites = [
   { name: "Env & galat server", file: "tests/server/env.test.mts", runner: "tsx" },
   { name: "Logika keuangan V5.6", file: "tests/finance/finance-logic.test.mts", runner: "tsx" },
   { name: "Fitur V5.7 (tanggal lampau, target, menu, skin)", file: "tests/finance/v57.test.mts", runner: "tsx" },
+  { name: "Kategori V5.8 (ketik, buatan sendiri, terhubung dompet)", file: "tests/finance/v58-categories.test.mts", runner: "tsx" },
+  { name: "Alur dana V5.9 (celengan, dana darurat, kategori terboros, ikon)", file: "tests/finance/v59-flows.test.mts", runner: "tsx" },
   { name: "Arcade V6 (49 permainan x 10 level) & tantangan cerita", file: "tests/finance/arcade.test.mts", runner: "tsx" },
   { name: "CRUD → antrean → server tiruan (+ V5.6)", file: "tests/sync/crud-push.test.mts", runner: "tsx" },
   ...(withDb

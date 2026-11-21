@@ -542,6 +542,9 @@ interface BukuDompetState {
     amount: number;
     goalName: string;
     category: string;
+    /** V5.9: dompet asal dana (kosong = jatah tabungan wajib / alur Anak SD). */
+    walletId?: string;
+    goalId?: string;
   }) => {
     success: boolean;
     message: string;
@@ -619,6 +622,13 @@ interface BukuDompetState {
     walletId?: string;
     isReimbursable?: boolean;
     linkedGrantId?: string;
+    /**
+     * V5.8 (struk dipecah per kategori): seluruh barang di struk, dipakai untuk menilai Jurnal Rinci sekali saja.
+     * Hanya pecahan pertama yang memberi poin; pecahan lain dikirim dengan `noReward`.
+     */
+    comboItems?: { item_name: string; quantity: number; unit_price: number }[];
+    noReward?: boolean;
+    receiptGroupId?: string;
   }) => {
     pointsEarned: number;
     xpEarned: number;
@@ -636,12 +646,24 @@ interface BukuDompetState {
   /** Versi 5.6: ubah bidang tertentu sebuah transaksi (verifikasi Supervisor, tandai sudah diganti teman). */
   patchTransaction: (id: string, patch: Partial<TransactionRecord>) => void;
 
-  /** Versi 5.4: ubah catatan HARI INI milik sendiri. Poin & XP yang sudah didapat tidak berubah. */
+  /**
+   * Ubah catatan milik sendiri (tanggal berapa pun sejak V5.8). Poin & XP yang sudah didapat tidak berubah.
+   * Catatan rinci bisa mengirim `items`: total dihitung ulang dari daftar barang.
+   */
   updateTransaction: (
     id: string,
-    patch: { title: string; category: string; total_amount?: number }
+    patch: {
+      title: string;
+      category: string;
+      total_amount?: number;
+      items?: { item_name: string; quantity: number; unit_price: number }[];
+      /** Untuk kategori buatan sendiri (kategori bawaan memakai kelompoknya sendiri). */
+      need_or_want?: "need" | "want";
+      /** V5.8: pindah ke dompet pemegang kategori baru; null = lepas dari dompet. */
+      walletId?: string | null;
+    }
   ) => { success: boolean; message: string };
-  /** Versi 5.4: hapus catatan HARI INI milik sendiri. Poin & XP tidak ditarik, kuota 3 transaksi berpoin tetap terhitung. */
+  /** Hapus catatan milik sendiri (tanggal berapa pun sejak V5.8). Poin & XP tidak ditarik, kuota 3 transaksi berpoin tetap terhitung. */
   removeTransaction: (id: string) => { success: boolean; message: string };
   /** Jumlah transaksi berpoin yang sudah dihapus per `userId:tanggal` (agar kuota harian tidak bisa dicurangi). */
   deletedRewardLedger: Record<string, number>;
@@ -1054,7 +1076,7 @@ export const useBukuDompetStore = create<BukuDompetState>()(
         return { success: true, message: `Hadiah ${amount} Poin terkirim ke ${to.display_name}.` };
       },
 
-      addSavingDeposit: ({ profileId, amount, goalName, category }) => {
+      addSavingDeposit: ({ profileId, amount, goalName, category, walletId, goalId }) => {
         const state = get();
         const prof = profileId
           ? state.profiles.find((p) => p.id === profileId)
@@ -1090,6 +1112,8 @@ export const useBukuDompetStore = create<BukuDompetState>()(
           need_or_want: "need",
           title: `Setor ke celengan: ${goalName}`,
           total_amount: amt,
+          ...(walletId ? { walletId } : {}),
+          ...(goalId ? { goalId } : {}),
           is_itemized: false,
           points_earned: points,
           xp_earned: xp,
@@ -1932,12 +1956,15 @@ export const useBukuDompetStore = create<BukuDompetState>()(
 
         // Catatan tanggal lampau (V5.7): hanya masuk buku kas. Tidak ada poin, XP, streak, misi, lencana,
         // dan tidak mengubah hari ke-N Peta Perjalanan, sehingga "lupa catat kemarin" tidak bisa dipakai curang.
-        if (backdated) {
-          const backdatedId = `tx-${Date.now()}`;
+        // Id unik meski beberapa catatan (pecahan struk) dibuat pada milidetik yang sama.
+        const uid = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        // Pecahan struk ke-2 dst. (V5.8): uang tetap tercatat, tetapi poin/XP/streak sudah diurus pecahan pertama.
+        if (backdated || payload.noReward) {
+          const backdatedId = `tx-${uid}`;
           const backdatedItems: TransactionItem[] = (payload.items || [])
             .filter((it) => it.item_name.trim() && Number(it.unit_price) > 0)
             .map((it, idx) => ({
-              id: `item-${Date.now()}-${idx}`,
+              id: `item-${uid}-${idx}`,
               transaction_id: backdatedId,
               item_name: it.item_name.trim(),
               quantity: Number(it.quantity) || 1,
@@ -1952,13 +1979,14 @@ export const useBukuDompetStore = create<BukuDompetState>()(
             need_or_want: payload.need_or_want,
             title: payload.title.trim() || payload.category,
             total_amount: Number(payload.total_amount),
-            is_itemized: backdatedItems.length >= 2,
+            is_itemized: backdatedItems.length >= 2 || (Boolean(payload.receiptGroupId) && backdatedItems.length >= 1),
             points_earned: 0,
             xp_earned: 0,
             transaction_date: todayStr,
             created_at: new Date().toISOString(),
             items: backdatedItems,
-            backdated: true,
+            ...(backdated ? { backdated: true } : {}),
+            ...(payload.receiptGroupId ? { receiptGroupId: payload.receiptGroupId } : {}),
             ...(payload.walletId ? { walletId: payload.walletId } : {}),
             ...(payload.isReimbursable ? { isReimbursable: true } : {}),
             ...(payload.linkedGrantId ? { linkedGrantId: payload.linkedGrantId } : {}),
@@ -1967,7 +1995,7 @@ export const useBukuDompetStore = create<BukuDompetState>()(
               : {}),
           };
           set({ transactions: [pastTx, ...state.transactions] });
-          return { pointsEarned: 0, xpEarned: 0, isCombo: false, dailyCapReached: false, backdated: true };
+          return { pointsEarned: 0, xpEarned: 0, isCombo: false, dailyCapReached: false, backdated };
         }
 
         const todayRewardedTxCount =
@@ -1983,7 +2011,7 @@ export const useBukuDompetStore = create<BukuDompetState>()(
         const dailyCapReached = todayRewardedTxCount >= 3;
 
         const rawItems = payload.items || [];
-        const comboCheck = validateItemizedCombo(rawItems);
+        const comboCheck = validateItemizedCombo(payload.comboItems ?? rawItems);
         const isCombo = comboCheck.isValidCombo;
 
         let pointsEarned = 0;
@@ -2021,11 +2049,11 @@ export const useBukuDompetStore = create<BukuDompetState>()(
         const totalPointsEarned = pointsEarned + streakBonusPoints;
         const totalXpEarned = xpEarned + streakBonusXp;
 
-        const newTxId = `tx-${Date.now()}`;
+        const newTxId = `tx-${uid}`;
         const formattedItems: TransactionItem[] = rawItems
           .filter((it) => it.item_name.trim() && Number(it.unit_price) > 0)
           .map((it, idx) => ({
-            id: `item-${Date.now()}-${idx}`,
+            id: `item-${uid}-${idx}`,
             transaction_id: newTxId,
             item_name: it.item_name.trim(),
             quantity: Number(it.quantity) || 1,
@@ -2047,6 +2075,7 @@ export const useBukuDompetStore = create<BukuDompetState>()(
           transaction_date: todayStr,
           created_at: new Date().toISOString(),
           items: formattedItems,
+          ...(payload.receiptGroupId ? { receiptGroupId: payload.receiptGroupId } : {}),
           ...(payload.walletId ? { walletId: payload.walletId } : {}),
           ...(payload.isReimbursable ? { isReimbursable: true } : {}),
           ...(payload.linkedGrantId ? { linkedGrantId: payload.linkedGrantId } : {}),
@@ -2189,18 +2218,39 @@ export const useBukuDompetStore = create<BukuDompetState>()(
         const title = patch.title.trim().slice(0, TX_TITLE_MAX);
         if (!title) return { success: false, message: "Judul catatan tidak boleh kosong." };
 
+        // V5.8: kategori buatan sendiri juga boleh; kategori bawaan tetap memakai kelompoknya sendiri.
+        const category = patch.category.trim().slice(0, 24);
+        if (!category) return { success: false, message: "Kategori tidak boleh kosong." };
         let need_or_want = tx.need_or_want;
         if (tx.type === "expense") {
-          const cat = EXPENSE_CATEGORIES.find((c) => c.name === patch.category);
-          if (!cat) return { success: false, message: "Kategori pengeluaran tidak dikenal." };
-          need_or_want = cat.group;
-        } else if (!INCOME_CATEGORIES.some((c) => c.name === patch.category)) {
-          return { success: false, message: "Kategori pemasukan tidak dikenal." };
+          const cat = EXPENSE_CATEGORIES.find((c) => c.name === category);
+          need_or_want = cat ? cat.group : patch.need_or_want ?? (tx.need_or_want === "need" ? "need" : "want");
+        } else if (INCOME_CATEGORIES.some((c) => c.name === category)) {
+          need_or_want = "income";
         }
+        const walletPatch = patch.walletId === undefined ? {} : patch.walletId ? { walletId: patch.walletId } : { walletId: undefined };
 
-        // Catatan rinci: total berasal dari sub-item struk, jadi nominal dikunci.
+        // Catatan rinci: total selalu dihitung ulang dari daftar barang (V5.8: barang & harga bisa diedit).
         let total = tx.total_amount;
-        if (!tx.is_itemized && patch.total_amount !== undefined) {
+        let nextItems = tx.items;
+        const hasItems = Boolean(tx.items && tx.items.length > 0);
+        if (patch.items && (hasItems || tx.is_itemized)) {
+          const cleaned = patch.items
+            .map((it) => ({ name: String(it.item_name ?? "").trim(), qty: Math.max(1, Math.round(Number(it.quantity) || 1)), price: Math.round(Number(it.unit_price) || 0) }))
+            .filter((it) => it.name && it.price > 0);
+          if (cleaned.length === 0) return { success: false, message: "Isi minimal 1 barang dengan nama dan harga." };
+          const uid = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+          nextItems = cleaned.map((it, idx) => ({
+            id: `item-${uid}-${idx}`,
+            transaction_id: tx.id,
+            item_name: it.name.slice(0, TX_TITLE_MAX),
+            quantity: it.qty,
+            unit_price: it.price,
+            subtotal: it.qty * it.price,
+          }));
+          total = nextItems.reduce((s, it) => s + it.subtotal, 0);
+          if (total > 1_000_000_000) return { success: false, message: "Nominal terlalu besar." };
+        } else if (!hasItems && !tx.is_itemized && patch.total_amount !== undefined) {
           const n = Number(patch.total_amount);
           if (!Number.isFinite(n) || n <= 0) return { success: false, message: "Nominal harus lebih dari 0." };
           if (n > 1_000_000_000) return { success: false, message: "Nominal terlalu besar." };
@@ -2209,7 +2259,7 @@ export const useBukuDompetStore = create<BukuDompetState>()(
 
         set({
           transactions: state.transactions.map((t) =>
-            t.id === id ? { ...t, title, category: patch.category, need_or_want, total_amount: total } : t
+            t.id === id ? { ...t, title, category, need_or_want, total_amount: total, items: nextItems, ...walletPatch } : t
           ),
         });
         return { success: true, message: "Catatan berhasil diperbarui." };

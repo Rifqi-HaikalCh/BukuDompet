@@ -1,11 +1,10 @@
 /**
  * Aturan edit/hapus transaksi (Versi 5.4) dan catat tanggal lampau (Versi 5.7).
- * Hanya pemilik akun yang boleh mengubah, hanya untuk transaksi bertanggal HARI INI (atau catatan tanggal lampau
- * yang baru dibuat hari ini, supaya salah ketik bisa dibetulkan), dan hanya pemasukan/pengeluaran biasa.
+ * Hanya pemilik akun yang boleh mengubah, kapan pun tanggalnya (V5.8), dan hanya pemasukan/pengeluaran biasa.
  * Tabungan Celengan dan pemasukan hasil pencairan Poin dibuat sistem sehingga dikunci agar saldo celengan
  * dan tiket tidak melenceng.
  */
-import { addDaysStr, formatLocalDate } from "@/lib/dates";
+import { addDaysStr } from "@/lib/dates";
 import type { TransactionRecord } from "@/lib/spending-detective";
 
 export const TX_TITLE_MAX = 80;
@@ -29,16 +28,19 @@ export function resolveRecordDate(requested: string | undefined, todayStr: strin
   return { date: requested, backdated: true };
 }
 
-/** Alasan transaksi tidak bisa diubah, atau `null` bila boleh. */
+/**
+ * Alasan transaksi tidak bisa diubah, atau `null` bila boleh.
+ * V5.8: tidak ada lagi kunci per tanggal. Catatan kapan pun boleh diubah/dihapus pemiliknya, karena poin & XP
+ * yang sudah didapat tidak ikut berubah (mengedit tidak bisa dipakai untuk menambang poin).
+ * `todayStr` dipertahankan agar pemanggil lama tetap kompatibel.
+ */
 export function transactionLockReason(
   tx: Pick<TransactionRecord, "id" | "user_id" | "type" | "transaction_date"> & Partial<Pick<TransactionRecord, "backdated" | "created_at">>,
   ownerId: string,
-  todayStr: string
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _todayStr?: string
 ): string | null {
   if (tx.user_id !== ownerId) return "Hanya pemilik catatan yang bisa mengubahnya.";
-  const createdToday = Boolean(tx.created_at) && formatLocalDate(new Date(tx.created_at as string)) === todayStr;
-  const editableDay = tx.transaction_date === todayStr || (tx.backdated === true && createdToday);
-  if (!editableDay) return "Catatan hari sebelumnya sudah terkunci dan tidak bisa diubah.";
   if (tx.type === "saving") return "Tabungan dikelola dari menu Celengan.";
   if (tx.id.startsWith("tx-cashout-")) return "Pemasukan dari pencairan Poin dibuat otomatis dan tidak bisa diubah.";
   return null;

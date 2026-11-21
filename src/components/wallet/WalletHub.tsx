@@ -18,6 +18,9 @@ import { SkinPickerSheet, SkinStage } from "@/components/wallet/CharacterSkins";
 import { normalizeSkin } from "@/lib/skins";
 import { WalletOpenWizard } from "@/components/wallet/WalletOpenWizard";
 import { AllocateSheet, SectionTitle, TransferSheet } from "@/components/wallet/WalletSheets";
+import { CategoryManagerSheet, WalletCategorySheet } from "@/components/wallet/CategorySheets";
+import { CategoryBadge } from "@/components/ui/CategoryCombobox";
+import { useUserCategories } from "@/lib/use-categories";
 import { useBukuDompetStore } from "@/store/useBukuDompetStore";
 import { useFinanceStore } from "@/store/useFinanceStore";
 import { useEnsureWallets, useFinanceContext } from "@/lib/use-finance";
@@ -91,6 +94,9 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
   const [tab, setTab] = useState<HubTab>(initialTab);
   const [alloc, setAlloc] = useState<WalletView | null>(null);
   const [skinFor, setSkinFor] = useState<WalletView | null>(null);
+  const [catFor, setCatFor] = useState<WalletView | null>(null);
+  const [catManagerOpen, setCatManagerOpen] = useState(false);
+  const userCats = useUserCategories(userId);
   const [transferOpen, setTransferOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [grantOpen, setGrantOpen] = useState(false);
@@ -254,6 +260,9 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
                       <TactileButton type="button" variant="white" size="sm" onClick={() => setTransferOpen(true)}>
                         <GlyphInline name="swap" /> Geser Saldo
                       </TactileButton>
+                      <TactileButton type="button" variant="white" size="sm" onClick={() => setCatManagerOpen(true)}>
+                        <GlyphInline name="tag" /> Kategori
+                      </TactileButton>
                       {canAdd && (
                         <TactileButton type="button" variant="matcha" size="sm" onClick={() => setWizardOpen(true)}>
                           <GlyphInline name="plus" /> Tambah Dompet
@@ -300,6 +309,32 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
                             {w.type !== "savings" ? (
                               <>
                                 <ChunkyProgressBar value={Math.min(w.spent, w.allocated)} max={Math.max(1, w.allocated)} variant={w.balance <= 0 ? "peach" : "sky"} />
+                                {w.type !== "emergency" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCatFor(w)}
+                                    aria-label={`Atur kategori ${w.name}`}
+                                    className="w-full flex flex-wrap items-center gap-1 text-left rounded-xl px-1.5 py-1 -mx-1.5 hover:bg-[#F7F3EB] cursor-pointer"
+                                  >
+                                    {w.categories.length + (w.incomeCategories?.length ?? 0) === 0 ? (
+                                      <span className="text-[11px] font-bold text-[#C83E2B]">Belum ada kategori — ketuk untuk menghubungkan</span>
+                                    ) : (
+                                      <>
+                                        {w.categories.map((c) => (
+                                          <span key={c} className="inline-flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full bg-[#F7F3EB] border border-[#E6DFD2] text-[10px] font-bold text-[#3D352E]">
+                                            <CategoryBadge name={c} color={userCats.expense.find((x) => x.name === c)?.color} icon={userCats.expense.find((x) => x.name === c)?.icon} size={13} /> {c}
+                                          </span>
+                                        ))}
+                                        {(w.incomeCategories ?? []).map((c) => (
+                                          <span key={`in-${c}`} className="inline-flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full bg-[#EFFBE6] border border-[#C3EFA4] text-[10px] font-bold text-[#2E6F00]">
+                                            <CategoryBadge name={c} color={userCats.income.find((x) => x.name === c)?.color} icon={userCats.income.find((x) => x.name === c)?.icon} size={13} /> +{c}
+                                          </span>
+                                        ))}
+                                      </>
+                                    )}
+                                    <GlyphInline name="pencil" className="w-3 h-3 text-[#A39A90] ml-auto" />
+                                  </button>
+                                )}
                                 <div className="flex items-center justify-end gap-2">
                                   {archiveAsk === w.id ? (
                                     <>
@@ -502,6 +537,11 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
                             Diminta {formatRupiah(g.requestedAmount)}
                             {g.approvedAmount !== undefined ? ` • disetujui ${formatRupiah(g.approvedAmount)}` : ""}
                           </p>
+                          {g.status === "disbursed" && (
+                            <p className="text-[11px] font-bold text-[#5B2A86] rounded-xl bg-[#F4EEFF] px-2 py-1">
+                              Belanja kategori <b>{g.category}</b> otomatis dibayar dari dana ini.
+                            </p>
+                          )}
                           {g.status === "rejected" && g.rejectReason && <p className="text-xs font-bold text-[#C83E2B]">{g.rejectReason}</p>}
                           {g.supervisorNote && <p className="text-xs font-bold text-[#7A6E65]">Catatan: {g.supervisorNote}</p>}
                           {g.status === "disbursed" && wallet && (
@@ -539,6 +579,8 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
         }}
       />
       <TransferSheet userId={userId} open={transferOpen} wallets={ctx.wallets} onOpenChange={setTransferOpen} />
+      <WalletCategorySheet userId={userId} wallet={catFor} onClose={() => setCatFor(null)} />
+      <CategoryManagerSheet userId={userId} open={catManagerOpen} onOpenChange={setCatManagerOpen} />
       <WalletOpenWizard userId={userId} open={wizardOpen} onOpenChange={setWizardOpen} ctx={ctx} />
       <GrantRequestSheet open={grantOpen} onOpenChange={setGrantOpen} userId={userId} />
       <GrantSettleSheet grant={settle} spent={settle ? spentOnGrant(settle) : 0} onOpenChange={(o) => !o && setSettle(null)} />

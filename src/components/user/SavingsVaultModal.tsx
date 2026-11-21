@@ -11,6 +11,8 @@ import { PiggyCharacter, SkinPickerSheet, SkinStage } from "@/components/wallet/
 import { normalizeSkin } from "@/lib/skins";
 import { CozySheet } from "@/components/ui/CozySheet";
 import { VaultDipCard } from "@/components/user/FinanceHabitCards";
+import { SavingSourcePicker } from "@/components/user/SavingSourcePicker";
+import { useFinanceStore } from "@/store/useFinanceStore";
 import { TactileButton, CozyCard, ChunkyProgressBar, RollingNumber, formatRupiah } from "@/components/ui/CozyPrimitives";
 import { CozyIcon } from "@/components/illustrations/CozyIcons";
 import { soundEffects, fireCozyConfetti } from "@/lib/sound-effects";
@@ -42,6 +44,9 @@ function formatDigits(v: string): string {
  * Catat Tabungan (User & Anak SD): impian tabungan + setoran ke celengan kaca.
  * Setoran dicatat sebagai transaksi `saving` — bukan pengeluaran, jadi tidak pernah
  * dianggap boros oleh Inspektur Saku.
+ * V5.9 (pengguna kas): boleh punya banyak celengan, dan setiap setoran WAJIB menyebut asal dananya
+ * (jatah tabungan bulan ini atau saldo salah satu dompet) sehingga alur uangnya jelas di buku kas.
+ * Anak SD tetap memakai alur koin sederhana.
  */
 export function SavingsVaultPanel({ profile, active = true }: { profile: ProfileData; active?: boolean }) {
   const goals = useFamilyStore((s) => s.goals);
@@ -50,6 +55,8 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
   const setGoalSkin = useFamilyStore((s) => s.setGoalSkin);
   const [skinOpen, setSkinOpen] = useState(false);
   const depositToGoal = useFamilyStore((s) => s.depositToGoal);
+  const saveToGoal = useFinanceStore((s) => s.saveToGoal);
+  const [source, setSource] = useState<string | null>(null);
 
   const myGoals = useMemo(
     () => (goals.filter((g) => g.userId === profile.id)),
@@ -118,7 +125,14 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
   const handleDeposit = () => {
     if (!goal) return;
     const amt = Number(amountDigits);
-    const res = depositToGoal({ userId: profile.id, goalId: goal.id, amount: amt });
+    if (!isKid && !source) {
+      soundEffects.detectiveBuzz();
+      setNotice({ ok: false, text: "Pilih dulu dari mana uang tabungan ini diambil." });
+      return;
+    }
+    const res = isKid
+      ? depositToGoal({ userId: profile.id, goalId: goal.id, amount: amt })
+      : { completed: false, ...saveToGoal({ userId: profile.id, goalId: goal.id, amount: amt, source: source ?? "" }) };
     if (!res.success) {
       soundEffects.detectiveBuzz();
       setNotice({ ok: false, text: res.message });
@@ -269,6 +283,7 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
                   {myGoals.map((g) => {
                     const on = g.id === selectedGoalId;
                     const done = g.savedAmount >= g.targetAmount;
+                    const gp = Math.min(100, Math.round((g.savedAmount / Math.max(1, g.targetAmount)) * 100));
                     return (
                       <li key={g.id}>
                         <button
@@ -280,13 +295,19 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
                             setNotice(null);
                           }}
                           className={cn(
-                            "px-3 py-2 rounded-2xl border-2 border-b-[3px] text-xs font-display font-extrabold cursor-pointer max-w-[12rem] truncate",
+                            "w-36 px-3 py-2 rounded-2xl border-2 border-b-[3px] text-left cursor-pointer",
                             "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#38B6FF]",
                             on ? "bg-[#FFFBEB] border-[#FDE08D] border-b-[#F5C84C] text-[#4A3500]" : "bg-white border-[#E6DFD2] border-b-[#D4C9B4] text-[#3D352E] hover:bg-[#FFFBEB]"
                           )}
                         >
-                          {done && <GlyphInline name="check_circle" className="mr-1" />}
-                          {g.name}
+                          <span className="flex items-center gap-1 text-xs font-display font-extrabold truncate">
+                            {done ? <GlyphInline name="check_circle" /> : <GlyphInline name="piggy" />}
+                            <span className="truncate">{g.name}</span>
+                          </span>
+                          <span className="mt-1 block h-2 rounded-full bg-[#F7F3EB] border border-[#E6DFD2] overflow-hidden">
+                            <motion.span className="block h-full rounded-full bg-[#FFC800]" initial={{ width: 0 }} animate={{ width: `${gp}%` }} transition={{ duration: 0.6 }} />
+                          </span>
+                          <span className="mt-0.5 block text-[10px] font-bold tabular-nums text-[#7A6E65]">{gp}% • {formatRupiah(g.savedAmount)}</span>
                         </button>
                       </li>
                     );
@@ -389,6 +410,13 @@ export function SavingsVaultPanel({ profile, active = true }: { profile: Profile
                       ))}
                     </ChipScroller>
                   </div>
+
+                  {!isKid && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-display font-extrabold uppercase text-[#7A6E65]">Uangnya dari mana?</p>
+                      <SavingSourcePicker userId={profile.id} value={source} onChange={setSource} amount={Number(amountDigits) || 0} />
+                    </div>
+                  )}
 
                   <TactileButton variant="honey" size="lg" fullWidth disabled={!(Number(amountDigits) > 0)} onClick={handleDeposit}>
                     <CozyIcon name="coin_rupiah" size={22} />

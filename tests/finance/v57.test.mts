@@ -43,14 +43,13 @@ t("batas mundur tepat MAX_BACKDATE_DAYS", () => {
   assert.equal(resolveRecordDate(e, TODAY).backdated, true);
   assert.equal(MAX_BACKDATE_DAYS, 366);
 });
-t("catatan lampau terkunci, kecuali baru dibuat hari ini oleh pemiliknya", () => {
+t("V5.8: catatan tanggal berapa pun boleh diubah pemiliknya", () => {
   const old = { id: "a", user_id: "u1", type: "expense" as const, transaction_date: "2026-10-28", backdated: true, created_at: "2026-11-01T03:00:00.000Z" };
-  assert.match(String(transactionLockReason(old, "u1", TODAY)), /terkunci/);
-  const justNow = { ...old, created_at: "2026-11-15T03:00:00.000Z" };
-  assert.equal(transactionLockReason(justNow, "u1", TODAY), null);
-  assert.match(String(transactionLockReason(justNow, "u2", TODAY)), /pemilik/);
-  // catatan lampau yang BUKAN hasil "catat tanggal lampau" tetap terkunci walau dibuat hari ini
-  assert.match(String(transactionLockReason({ ...justNow, backdated: false }, "u1", TODAY)), /terkunci/);
+  assert.equal(transactionLockReason(old, "u1", TODAY), null);
+  assert.equal(transactionLockReason({ ...old, backdated: false }, "u1", TODAY), null);
+  assert.match(String(transactionLockReason(old, "u2", TODAY)), /pemilik/);
+  assert.match(String(transactionLockReason({ ...old, type: "saving" as const }, "u1", TODAY)), /Celengan/);
+  assert.match(String(transactionLockReason({ ...old, id: "tx-cashout-1" }, "u1", TODAY)), /otomatis/);
 });
 t("pengeluaran lampau tetap mengurangi uang pada siklusnya (dan bukan siklus lain)", () => {
   const mk = (id: string, date: string, amount: number): FinTx => ({ id, user_id: "u1", type: "expense", category: "Makan Pokok", need_or_want: "need", title: "x", total_amount: amount, transaction_date: date, created_at: "2026-11-15T03:00:00.000Z" });

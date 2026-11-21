@@ -6,10 +6,11 @@
  */
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { CozyCard, ChunkyProgressBar, RollingNumber, TactileButton, formatRupiah } from "@/components/ui/CozyPrimitives";
+import { ChunkyProgressBar, RollingNumber, TactileButton, formatRupiah } from "@/components/ui/CozyPrimitives";
 import { CozySheet } from "@/components/ui/CozySheet";
 import { FIELD_CLASS, MoneyInput, toInt } from "@/components/ui/MoneyInput";
 import { GlyphInline, type GlyphName } from "@/components/illustrations/GlyphIcons";
+import { LumiSection, type SectionArtId } from "@/components/ui/LumiSection";
 import { BudgetConfigSheet } from "@/components/supervisor/BudgetConfigSheet";
 import { AllClearCheck, BudgetExplainer, CycleDays, HowItWorks, SpendMeter, WigglingBell } from "@/components/supervisor/SupervisorVisuals";
 import { WalletIllustration, moodOf } from "@/components/wallet/WalletIllustration";
@@ -100,21 +101,39 @@ const VIA: Record<string, { label: string; tone: string }> = {
 const MOOD_TEXT = { happy: "Aman", worried: "Mulai menipis", empty: "Hampir habis", sleepy: "Belum diberi jatah" } as const;
 const MOOD_TONE = { happy: "text-[#2E6F00]", worried: "text-[#8A6A00]", empty: "text-[#C83E2B]", sleepy: "text-[#7A6E65]" } as const;
 
-function SectionCard({ id, icon, title, subtitle, aside, children, tint = "white" }: { id?: string; icon: GlyphName; title: string; subtitle?: string; aside?: React.ReactNode; children: React.ReactNode; tint?: "white" | "sky" | "taro" | "honey" }) {
+/** V5.9: setiap bagian berupa kartu buka-tutup berilustrasi Kak Lumi; ringkasan satu baris tetap terlihat saat tertutup. */
+function SectionCard({
+  id,
+  art,
+  title,
+  subtitle,
+  aside,
+  children,
+  tint = "white",
+  summary,
+  summaryTone,
+  defaultOpen = false,
+  storeKey,
+  badge,
+}: {
+  id?: string;
+  art: SectionArtId;
+  title: string;
+  subtitle?: string;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+  tint?: "white" | "sky" | "taro" | "honey";
+  summary?: React.ReactNode;
+  summaryTone?: "neutral" | "good" | "warn" | "bad";
+  defaultOpen?: boolean;
+  storeKey?: string;
+  badge?: number;
+}) {
   return (
-    <CozyCard id={id} tone={tint} className="space-y-3 scroll-mt-24">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="flex items-center gap-2 font-display text-base font-extrabold text-[#3D352E]">
-            <GlyphInline name={icon} className="w-5 h-5 shrink-0" />
-            <span>{title}</span>
-          </h3>
-          {subtitle && <p className="text-xs font-bold text-[#7A6E65] mt-0.5 leading-relaxed">{subtitle}</p>}
-        </div>
-        {aside}
-      </div>
+    <LumiSection id={id} art={art} title={title} subtitle={subtitle} tone={tint} summary={summary} summaryTone={summaryTone} defaultOpen={defaultOpen} storeKey={storeKey} badge={badge} className="scroll-mt-24">
+      {aside && <div className="flex justify-end -mt-1">{aside}</div>}
       {children}
-    </CozyCard>
+    </LumiSection>
   );
 }
 
@@ -156,7 +175,7 @@ function ReadOnlyWallet({ w, all, idx }: { w: WalletView; all: WalletView[]; idx
   );
 }
 
-export function SupervisorFinancePanel({ user }: { user: ProfileData }) {
+export function SupervisorFinancePanel({ user, insight }: { user: ProfileData; /** Disisipkan tepat setelah "Perlu Tindakan" (mis. kategori terboros). */ insight?: React.ReactNode }) {
   useEnsureWallets(user.id, false);
   const ctx = useFinanceContext(user.id);
   const walletsAll = useFinanceStore((s) => s.subWallets);
@@ -166,6 +185,7 @@ export function SupervisorFinancePanel({ user }: { user: ProfileData }) {
   const rejectIncome = useFinanceStore((s) => s.rejectChildIncome);
   const closingsAll = useFinanceStore((s) => s.monthlyClosings);
   const decideLoan = useFinanceStore((s) => s.decideVaultLoan);
+  const grantsAll = useFinanceStore((s) => s.grantRequests);
   const { queue, grants, loans, count } = useSupervisorInbox(user.id);
 
   const [budgetOpen, setBudgetOpen] = useState(false);
@@ -235,10 +255,14 @@ export function SupervisorFinancePanel({ user }: { user: ProfileData }) {
           <div className="lg:col-span-2">
             <SectionCard
               id="perlu-tindakan"
-              icon="mailbox"
+              art="bell"
               title="Perlu Tindakan"
               subtitle={count > 0 ? `${count} hal menunggu keputusan Anda.` : `Tidak ada yang menunggu. ${user.display_name} bisa lanjut dengan tenang.`}
               tint={count > 0 ? "honey" : "white"}
+              badge={count}
+              defaultOpen={count > 0}
+              summary={count > 0 ? "Ketuk untuk memutuskan" : "Semua beres"}
+              summaryTone={count > 0 ? "warn" : "good"}
               aside={
                 <span className="inline-flex items-center gap-1.5">
                   <WigglingBell active={count > 0} />
@@ -330,13 +354,18 @@ export function SupervisorFinancePanel({ user }: { user: ProfileData }) {
             </SectionCard>
           </div>
 
+          {insight && <div className="lg:col-span-2 min-w-0">{insight}</div>}
+
           {/* 2) ATUR ANGGARAN */}
           <SectionCard
             id="atur-anggaran"
-            icon="coin"
+            art="target"
             title="Atur Anggaran"
             subtitle={`Tentukan uang bulanan dan tabungan wajib ${user.display_name}. Dompet anak dibagi dari angka ini.`}
             tint="white"
+            storeKey="sup-budget"
+            summary={`${formatRupiah(ctx.budget.monthlyBudget)}/bln • terpakai ${ctx.budget.monthlyBudget > 0 ? Math.round((ctx.totals.ownSpent / ctx.budget.monthlyBudget) * 100) : 0}%`}
+            summaryTone={ctx.budget.monthlyBudget > 0 && ctx.totals.ownSpent > ctx.budget.monthlyBudget ? "bad" : ctx.budget.monthlyBudget > 0 && ctx.totals.ownSpent > ctx.budget.monthlyBudget * 0.8 ? "warn" : "neutral"}
           >
             <BudgetExplainer monthlyCash={ctx.monthlyCash} mandatory={ctx.budget.mandatorySavingsTarget} allocated={ctx.allocated} unallocated={Math.max(0, ctx.unallocated)} />
 
@@ -375,9 +404,16 @@ export function SupervisorFinancePanel({ user }: { user: ProfileData }) {
           {/* 3) DOMPET ANAK (hanya-lihat) */}
           <SectionCard
             id="dompet-anak"
-            icon="coin"
+            art="wallet"
             title={`Dompet ${user.display_name}`}
             subtitle="Hanya-lihat. Anak yang membuka dan mengatur dompetnya sendiri."
+            storeKey="sup-wallets"
+            summary={
+              spendWallets.length === 0
+                ? "Belum ada dompet"
+                : `${spendWallets.length} dompet • sisa ${formatRupiah(spendWallets.reduce((s, w) => s + Math.max(0, w.balance), 0))}${ctx.grantWallets.length > 0 ? ` • ${ctx.grantWallets.length} dana darurat` : ""}`
+            }
+            summaryTone={spendWallets.some((w) => w.allocated > 0 && w.balance <= 0) ? "warn" : "neutral"}
             aside={
               <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#F7F3EB] border border-[#E6DFD2] text-[10px] font-extrabold text-[#7A6E65] shrink-0">
                 <GlyphInline name="eye" className="w-3.5 h-3.5" /> Hanya lihat
@@ -404,9 +440,19 @@ export function SupervisorFinancePanel({ user }: { user: ProfileData }) {
               <div className="space-y-2">
                 <p className="text-xs font-display font-extrabold text-[#8A3FC2]">Dompet kebutuhan darurat aktif</p>
                 <ul className="space-y-2">
-                  {ctx.grantWallets.map((w, i) => (
-                    <ReadOnlyWallet key={w.id} w={w} all={ctx.wallets} idx={i} />
-                  ))}
+                  {ctx.grantWallets.map((w, i) => {
+                    const g = grantsAll.find((x) => x.id === w.linkedGrantId);
+                    return (
+                      <React.Fragment key={w.id}>
+                        <ReadOnlyWallet w={w} all={ctx.wallets} idx={i} />
+                        {g && (
+                          <li className="-mt-1 text-[11px] font-bold text-[#5B2A86] rounded-xl bg-[#F4EEFF] border border-[#E3CCFF] px-2.5 py-1.5 leading-snug">
+                            Tercatat di kategori <b>{g.category}</b>: belanja kategori ini dibayar dari dana darurat dulu. Terpakai {formatRupiah(w.spent)} dari {formatRupiah(w.allocated)}.
+                          </li>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                 </ul>
                 <p className="text-[11px] font-bold text-[#7A6E65]">Tidak memotong anggaran bulanan.</p>
               </div>
@@ -426,7 +472,9 @@ export function SupervisorFinancePanel({ user }: { user: ProfileData }) {
           {/* 4) CATAT UANG MASUK */}
           <SectionCard
             id="uang-masuk"
-            icon="money_bag"
+            art="income"
+            storeKey="sup-income"
+            summary="Kirim & catat uang saku"
             title="Catat Uang Masuk"
             subtitle="Kiriman uang saku dari Anda. Bila anak sudah mencatat yang sama dalam 72 jam, Anda ditanya agar tidak dobel."
             aside={
@@ -460,7 +508,7 @@ export function SupervisorFinancePanel({ user }: { user: ProfileData }) {
 
           {/* 5) RIWAYAT TUTUP BUKU */}
           {closings.length > 0 && (
-            <SectionCard icon="calendar" title="Riwayat Tutup Buku" subtitle="Ke mana sisa uang bulan lalu dibawa.">
+            <SectionCard art="book" title="Riwayat Tutup Buku" subtitle="Ke mana sisa uang bulan lalu dibawa." storeKey="sup-closings" summary={`${closings.length} siklus terakhir`}>
               <ul className="space-y-1.5">
                 {closings.map((c) => (
                   <li key={c.id} className="flex items-center justify-between gap-2 rounded-xl bg-[#FFFDF9] border-2 border-[#EFE8DA] px-2.5 py-2 text-xs font-bold text-[#3D352E]">

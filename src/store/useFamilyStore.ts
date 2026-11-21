@@ -224,6 +224,8 @@ export interface FamilyState {
     userId: string;
     goalId: string;
     amount: number;
+    /** V5.9: dompet asal dana (pengguna kas). Validasi sumber ada di `useFinanceStore.saveToGoal`. */
+    walletId?: string;
   }) => { success: boolean; message: string; completed: boolean };
 
   recordArcadePlay: (payload: {
@@ -631,7 +633,7 @@ export const useFamilyStore = create<FamilyState>()(
         set((s) => ({ goals: s.goals.map((g) => (g.id === goalId ? { ...g, skin: normalizeSkin("piggy", skin) } : g)) }));
       },
 
-      depositToGoal: ({ userId, goalId, amount }) => {
+      depositToGoal: ({ userId, goalId, amount, walletId }) => {
         const goal = get().goals.find((g) => g.id === goalId && g.userId === userId);
         if (!goal) {
           return { success: false, message: "Impian tidak ditemukan.", completed: false };
@@ -645,6 +647,8 @@ export const useFamilyStore = create<FamilyState>()(
           amount: amt,
           goalName: goal.name,
           category: goal.category,
+          walletId,
+          goalId,
         });
         if (!res.success) return { success: false, message: res.message, completed: false };
 
