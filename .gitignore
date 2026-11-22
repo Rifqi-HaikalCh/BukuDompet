@@ -40,3 +40,19 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ── Bukan bagian aplikasi web (disimpan di D:\BukuDompet\Penyimpanan lokal) ──
+# Proyek video promo Remotion (aset audio/video, render, node_modules besar)
+/video-promo/
+# Dokumen rancangan, PDF LinkedIn, skenario video
+/docs/
+/agentKit/
+# Konfigurasi & skill agen AI lokal
+/.agents/
+/.claude/
+/skills-lock.json
+# Berkas media lepas yang tidak dipakai aplikasi
+*.mp4
+*.mov
+*.wav
+*.psd

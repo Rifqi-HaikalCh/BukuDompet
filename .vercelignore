@@ -1,0 +1,8 @@
+# Berkas di repo yang tidak dibutuhkan saat build/deploy di Vercel.
+# (Folder non-aplikasi seperti video-promo/docs sudah tidak ada di repo, lihat .gitignore.)
+/tests/
+/scripts/
+/supabase/
+/tsconfig.test.json
+/CLAUDE.md
+/README.md
