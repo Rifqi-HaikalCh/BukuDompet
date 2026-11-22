@@ -3,8 +3,14 @@
 /**
  * Pantau Tiap Bulan (V5.8): membandingkan pemasukan, pengeluaran, dan uang yang ditabung selama 6 bulan terakhir.
  * Atas: bulan ini dibanding target. Tengah: grafik batang per bulan. Bawah: rincian tiap bulan + perubahan dari bulan lalu.
+ * V6.1: tiap bulan di daftar bawah bisa dibuka untuk melihat catatan per hari (tampilan sama dengan "Catatan per hari"
+ * di sisi Supervisor). Di sisi pengguna kas, tiap catatan bisa diedit dan dihapus lewat `renderActions`.
  */
 import React, { useMemo, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { DayGroup, type TxActionsRenderer } from "@/components/supervisor/SupervisorJournal";
+import type { TransactionRecord } from "@/lib/spending-detective";
+import { soundEffects } from "@/lib/sound-effects";
 import { CozyCard, ChunkyProgressBar, formatRupiah } from "@/components/ui/CozyPrimitives";
 import { GlyphInline } from "@/components/illustrations/GlyphIcons";
 import { deltaPct, monthLabel, monthlyTrend } from "@/lib/finance/trend";
@@ -28,7 +34,37 @@ function Delta({ now, before, goodWhenUp }: { now: number; before: number; goodW
   );
 }
 
-export function MonthlyTrend({ transactions, userId, today, monthlyBudget, savingTarget }: { transactions: readonly FinTx[]; userId: string; today: string; monthlyBudget: number; savingTarget: number }) {
+function MonthDetail({ monthKey, transactions, userId, today, dssl, monthlyBudget, renderActions }: { monthKey: string; transactions: readonly FinTx[]; userId: string; today: string; dssl: number; monthlyBudget: number; renderActions?: TxActionsRenderer }) {
+  const [showAll, setShowAll] = useState(false);
+  const days = useMemo(() => {
+    const map = new Map<string, TransactionRecord[]>();
+    for (const t of transactions) {
+      if (t.user_id !== userId || t.type === "adjustment" || !t.transaction_date.startsWith(monthKey)) continue;
+      const list = map.get(t.transaction_date) ?? [];
+      list.push(t as unknown as TransactionRecord);
+      map.set(t.transaction_date, list);
+    }
+    for (const list of map.values()) list.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  }, [transactions, userId, monthKey]);
+  const visible = showAll ? days : days.slice(0, 5);
+  if (days.length === 0) return <p className="p-4 rounded-2xl bg-[#FBF8F2] text-center text-xs font-bold text-[#7A6E65]">Belum ada catatan di bulan ini.</p>;
+  return (
+    <div className="space-y-2">
+      {visible.map(([d, txs], k) => (
+        <DayGroup key={d} date={d} txs={txs} today={today} dssl={dssl} monthlyBudget={monthlyBudget} defaultOpen={k === 0} renderActions={renderActions} />
+      ))}
+      {days.length > 5 && (
+        <button type="button" onClick={() => setShowAll((v) => !v)} className="w-full py-2 rounded-xl bg-[#F7F3EB] border-2 border-[#E6DFD2] font-display text-xs font-extrabold text-[#3D352E] cursor-pointer">
+          {showAll ? "Tampilkan lebih sedikit" : `Lihat ${days.length - 5} hari lainnya`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function MonthlyTrend({ transactions, userId, today, monthlyBudget, savingTarget, dssl = 0, renderActions }: { transactions: readonly FinTx[]; userId: string; today: string; monthlyBudget: number; savingTarget: number; dssl?: number; renderActions?: TxActionsRenderer }) {
+  const [expanded, setExpanded] = useState<string | null>(null);
   const rows = useMemo(() => monthlyTrend(transactions, userId, today.slice(0, 7), 6), [transactions, userId, today]);
   const [pick, setPick] = useState<string>(rows[rows.length - 1].key);
   const sel = rows.find((r) => r.key === pick) ?? rows[rows.length - 1];
@@ -94,18 +130,43 @@ export function MonthlyTrend({ transactions, userId, today, monthlyBudget, savin
       </div>
 
       {/* daftar tiap bulan */}
-      <ul className="space-y-1.5" aria-label="Rincian per bulan">
-        {[...rows].reverse().map((r) => (
-          <li key={r.key}>
-            <button type="button" onClick={() => setPick(r.key)} className={cn("w-full grid grid-cols-[3.5rem_1fr_1fr_1fr] items-center gap-2 rounded-xl border-2 px-2.5 py-2 text-left cursor-pointer min-w-0", r.key === sel.key ? "bg-white border-[#38B6FF]" : "bg-white border-[#EFE9DC] hover:border-[#BCE3FF]")}>
-              <span className="font-display text-xs font-extrabold text-[#3D352E]">{r.label}</span>
-              <span className="text-[11px] font-extrabold tabular-nums text-[#2E6F00] truncate">+{formatCompactRupiah(r.income, { withPrefix: false })}</span>
-              <span className="text-[11px] font-extrabold tabular-nums text-[#C83E2B] truncate">-{formatCompactRupiah(r.expense, { withPrefix: false })}</span>
-              <span className="text-[11px] font-extrabold tabular-nums text-[#1565C0] truncate">{formatCompactRupiah(r.saved, { withPrefix: false })}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <MotionConfig reducedMotion="user">
+        <p className="text-[11px] font-bold text-[#7A6E65]">Ketuk bulan untuk melihat catatan per hari{renderActions ? ", lalu ketuk catatan untuk mengubah atau menghapusnya" : ""}.</p>
+        <ul className="space-y-1.5" aria-label="Rincian per bulan">
+          {[...rows].reverse().map((r) => {
+            const isOpen = expanded === r.key;
+            return (
+              <li key={r.key} className="space-y-1.5">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => {
+                    soundEffects.tactileClick();
+                    setPick(r.key);
+                    setExpanded(isOpen ? null : r.key);
+                  }}
+                  className={cn("w-full grid grid-cols-[3.5rem_1fr_1fr_1fr_1rem] items-center gap-2 rounded-xl border-2 px-2.5 py-2 text-left cursor-pointer min-w-0", r.key === sel.key ? "bg-white border-[#38B6FF]" : "bg-white border-[#EFE9DC] hover:border-[#BCE3FF]")}
+                >
+                  <span className="font-display text-xs font-extrabold text-[#3D352E]">{r.label}</span>
+                  <span className="text-[11px] font-extrabold tabular-nums text-[#2E6F00] truncate">+{formatCompactRupiah(r.income, { withPrefix: false })}</span>
+                  <span className="text-[11px] font-extrabold tabular-nums text-[#C83E2B] truncate">-{formatCompactRupiah(r.expense, { withPrefix: false })}</span>
+                  <span className="text-[11px] font-extrabold tabular-nums text-[#1565C0] truncate">{formatCompactRupiah(r.saved, { withPrefix: false })}</span>
+                  <motion.span animate={{ rotate: isOpen ? 180 : 0 }} className="text-[#A39A90]">
+                    <GlyphInline name="chevron_down" className="w-3.5 h-3.5" />
+                  </motion.span>
+                </button>
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                      <MonthDetail monthKey={r.key} transactions={transactions} userId={userId} today={today} dssl={dssl} monthlyBudget={monthlyBudget} renderActions={renderActions} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </li>
+            );
+          })}
+        </ul>
+      </MotionConfig>
     </CozyCard>
   );
 }

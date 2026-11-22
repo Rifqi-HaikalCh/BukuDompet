@@ -466,8 +466,10 @@ export function JourneyView({ lock, tab }: { lock?: "map" | "dompet" | "detectiv
       {/* 3. Menu Cerita anak: empat kartu bergambar (Cerita Kamu, Games, Celengan, Peta) */}
       {!lock && isKid && (
         <>
-        <div className="flex justify-end -mb-1">
-          <TutorialButton onClick={kidTour.replay} />
+        {/* Judul + Tutorial di barisnya sendiri; jarak bawah cukup untuk label "Sedang dibuka" di atas kartu. */}
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <h2 className="font-display text-lg font-extrabold text-[#3D352E] leading-tight">Mau ngapain hari ini?</h2>
+          <TutorialButton onClick={kidTour.replay} className="shrink-0" />
         </div>
         <TutorialTour open={kidTour.open} steps={kidSteps} title="Tutorial" finishLabel="Ayo mulai!" onExit={kidTour.exit} onFinish={kidTour.finish} />
         <div role="tablist" aria-label="Menu Cerita" className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">

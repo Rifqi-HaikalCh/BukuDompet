@@ -112,6 +112,7 @@ export function CashEntryForm({
   initialDate = null,
   onDone,
   onSaved,
+  onDateChange,
 }: {
   variant: "modal" | "inline";
   active?: boolean;
@@ -120,6 +121,8 @@ export function CashEntryForm({
   onDone?: () => void;
   /** Dipanggil setelah catatan tersimpan. */
   onSaved?: () => void;
+  /** Dipanggil setiap tanggal catatan berganti (YYYY-MM-DD), mis. untuk Riwayat Kas di bawah formulir. */
+  onDateChange?: (date: string) => void;
 }) {
   const inline = variant === "inline";
   const {
@@ -172,6 +175,11 @@ export function CashEntryForm({
   const dateObj = parseLocalDate(pickedDate.date);
   const daysAgo = diffDaysStr(pickedDate.date, todayStr);
   const dateRelative = daysAgo <= 0 ? "Hari ini" : daysAgo === 1 ? "Kemarin" : dateObj.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
+
+  useEffect(() => {
+    onDateChange?.(pickedDate.date);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickedDate.date]);
 
   const [inputMode, setInputMode] = useState<"detailed" | "quick">("detailed");
   const [category, setCategory] = useState<string>(() => defaultCat("expense"));

@@ -86,7 +86,7 @@ function GrantStepper({ status }: { status: string }) {
   );
 }
 
-export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; initialTab?: HubTab }) {
+export function WalletHub({ userId, initialTab = "dompet", heading }: { userId: string; initialTab?: HubTab; /** V6.1: judul halaman; tombol Tutorial ditaruh sejajar di kanannya. */ heading?: { title: string; subtitle?: string } }) {
   useEnsureWallets(userId, true);
   const ctx = useFinanceContext(userId);
   const profile = useBukuDompetStore((s) => s.profiles.find((p) => p.id === userId));
@@ -201,8 +201,15 @@ export function WalletHub({ userId, initialTab = "dompet" }: { userId: string; i
           </CozyCard>
         )}
 
-        <div className="flex justify-end -mb-2">
+        <div className={cn("flex items-start gap-3 min-w-0", heading ? "justify-between" : "justify-end mb-2")}>
+          {heading && (
+            <div className="min-w-0">
+              <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#3D352E] leading-snug">{heading.title}</h1>
+              {heading.subtitle && <p className="text-xs font-bold text-[#7A6E65] leading-snug">{heading.subtitle}</p>}
+            </div>
+          )}
           <TutorialButton
+            className="shrink-0"
             onClick={() => {
               setTab("dompet");
               tour.replay();

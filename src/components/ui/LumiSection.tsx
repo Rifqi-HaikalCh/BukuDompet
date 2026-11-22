@@ -30,6 +30,7 @@ export type SectionArtId =
   | "income"
   | "book"
   | "piggy"
+  | "game"
   | "pen";
 
 const INK = "#3D352E";
@@ -201,6 +202,23 @@ export function SectionProp({ id, on = false }: { id: SectionArtId; on?: boolean
           <path d="M18 52 V58 M44 52 V58" {...L} />
         </g>
       );
+    case "game":
+      return (
+        <g>
+          <motion.g style={fb()} animate={{ y: [0, -3, 0], rotate: [-5, 5, -5] }} transition={loop(sp * 1.6)}>
+            <path d="M12 26 Q12 18 20 18 H44 Q52 18 52 26 L56 44 Q57 54 49 54 Q44 54 41 47 H23 Q20 54 15 54 Q7 54 8 44Z" fill="#8FD3FF" {...L} />
+            <path d="M18 32 h4 v-4 h4 v4 h4 v4 h-4 v4 h-4 v-4 h-4Z" fill="#FFFDF7" {...T} />
+            {[
+              { x: 42, y: 30, c: "#FF8B7B", d: 0 },
+              { x: 47, y: 36, c: "#FFC800", d: 0.3 },
+              { x: 37, y: 36, c: "#7ED957", d: 0.6 },
+            ].map((b) => (
+              <motion.circle key={b.x + b.y} cx={b.x} cy={b.y} r={3} fill={b.c} {...T} style={fb()} animate={{ scale: [1, 1.35, 1] }} transition={loop(sp, { delay: b.d * sp })} />
+            ))}
+          </motion.g>
+          <motion.path d="M54 6 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2Z" fill="#FFC800" {...T} style={fb()} animate={{ scale: [0.6, 1.1, 0.6], rotate: [0, 45, 0] }} transition={loop(sp * 1.4)} />
+        </g>
+      );
     case "pen":
     default:
       return (
@@ -265,6 +283,7 @@ export function LumiSection({
   id,
   children,
   className,
+  fixed = false,
 }: {
   title: string;
   subtitle?: string;
@@ -282,6 +301,8 @@ export function LumiSection({
   id?: string;
   children: React.ReactNode;
   className?: string;
+  /** V6.1: kartu tetap terbuka (tanpa tombol buka-tutup), dipakai di halaman menu yang hanya berisi satu bagian. */
+  fixed?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
@@ -308,6 +329,28 @@ export function LumiSection({
     warn: "bg-[#FFFBEB] text-[#8A6A00] border-[#FDE08D]",
     bad: "bg-[#FFF2F0] text-[#B0321F] border-[#FFCDC6]",
   }[summaryTone];
+
+  if (fixed) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <section id={id} className={cn("rounded-3xl border-2 border-b-[5px] min-w-0", TONES[tone], className)}>
+          <div className="flex items-center gap-3 p-3 sm:p-4">
+            <span className="relative">
+              <LumiWithProp art={art} mood={openMood} on />
+              {badge !== undefined && badge > 0 && (
+                <span className="absolute -top-1.5 -left-1.5 min-w-5 h-5 px-1 rounded-full bg-[#FF4B4B] text-white text-[10px] font-display font-extrabold grid place-items-center border-2 border-white">{badge}</span>
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-base sm:text-lg font-extrabold text-[#3D352E] leading-snug">{title}</span>
+              {subtitle && <span className="block text-xs font-bold text-[#7A6E65] leading-snug">{subtitle}</span>}
+            </span>
+          </div>
+          <div className="px-3 sm:px-4 pb-4 pt-1 space-y-4 min-w-0">{children}</div>
+        </section>
+      </MotionConfig>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { activityOf, byActivity, categoryItems, fairCategoryLimits, fairStatus, fairWeight } from "../../src/lib/finance/insights.ts";
 import { checkOddAmount } from "../../src/lib/finance/amount-sanity.ts";
-import { toSpeech } from "../../src/lib/lumi-voice.ts";
+import { speechChunks, toSpeech } from "../../src/lib/lumi-voice.ts";
 import { MAX_SAVING_GOALS } from "../../src/lib/finance/savings.ts";
 import type { FinTx } from "../../src/lib/finance/types.ts";
 
@@ -122,6 +122,12 @@ t("yang paling sering dipakai siklus ini naik ke atas", () => {
 console.log("Lain-lain");
 t("teks suara: Rp & persen dibaca wajar", () => {
   assert.equal(toSpeech("Sisa Rp15.000 • 80%"), "Sisa 15000 rupiah , 80 persen");
+});
+t("suara dipecah per kalimat (tidak terpotong, jeda wajar)", () => {
+  assert.deepEqual(speechChunks("Menu pemantauan! Setiap kartu membuka satu halaman. Angka merah artinya menunggu."), ["Menu pemantauan!", "Setiap kartu membuka satu halaman.", "Angka merah artinya menunggu."]);
+  const long = speechChunks(`Awal, ${"kata ".repeat(30)}, ${"lagi ".repeat(30)}.`);
+  assert.ok(long.length >= 2 && long.every((c) => c.length <= 170), long.join(" | "));
+  assert.deepEqual(speechChunks("Sisa Rp15.000 hari ini."), ["Sisa 15000 rupiah hari ini."]);
 });
 t("rak celengan maksimal 8", () => {
   assert.equal(MAX_SAVING_GOALS, 8);

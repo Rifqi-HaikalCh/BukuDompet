@@ -17,12 +17,10 @@ export default function DompetPage() {
 
   if (isKid) return <SoftRedirect to="/app/journey?tab=piggy" label="Celengan Impianku" />;
   return (
-    <div className="space-y-5 min-w-0">
-      <div className="min-w-0">
-        <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#3D352E] leading-snug">Dompet &amp; Celengan</h1>
-        <p className="text-xs font-bold text-[#7A6E65] leading-snug">Atur uang bulanan ke dompet, tabung ke celengan, dan ajukan kebutuhan darurat.</p>
-      </div>
-      <WalletHub userId={profile.id} initialTab={tab} />
-    </div>
+    <WalletHub
+      userId={profile.id}
+      initialTab={tab}
+      heading={{ title: "Dompet & Celengan", subtitle: "Atur uang bulanan ke dompet, tabung ke celengan, dan ajukan kebutuhan darurat." }}
+    />
   );
 }

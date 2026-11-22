@@ -1,19 +1,25 @@
 -- ============================================================
--- BukuDompet — RESET SEMUA AKUN & AKTIVITAS KE 0
+-- BukuDompet — RESET SEMUA AKTIVITAS PENGGUNA (V6.1, sesuai migrasi 001–011)
 --
 -- JALANKAN MANUAL di Supabase > SQL Editor. TIDAK BISA DIBATALKAN setelah COMMIT.
 -- (Berkas ini sengaja TIDAK berada di folder migrations supaya tidak pernah jalan otomatis.)
 --
 -- Yang DIHAPUS / DI-NOL-KAN:
---   * semua catatan kas, dompet, celengan, impian, anggaran, tutup buku, pinjaman, pengajuan dana
+--   * semua catatan kas, dompet, celengan, impian, tutup buku, rekonsiliasi, pinjaman celengan, pengajuan dana
+--   * kategori buatan pengguna (category_sets)
 --   * semua cerita, permainan (level, sesi, batas main), misi, medali, klaim hadiah
---   * semua postingan keluarga, chat, pengingat, penukaran poin, dan pengaturan tersimpan (kv, user_state)
+--   * semua postingan keluarga, chat, pengingat, penukaran poin, dan data tersimpan lain (kv, user_state)
 --   * kemajuan tiap akun: XP, level, Poin, streak, fase Pet, koleksi Pet, aksesoris, gelar, peti peta
 --
 -- Yang TETAP ADA:
 --   * akun (username, nama tampilan, peran, PIN, status aktif/nonaktif)
 --   * penugasan Supervisor -> anak
+--   * pengaturan anggaran (budget_configs) beserta target bulanan & tabungan wajib di profil
 --   * jejak tindakan Admin (admin_audit)
+--
+-- Setelah reset, profil sama persis dengan akun baru di aplikasi (buildRealProfile):
+--   User & Anak SD mulai dengan 500 Poin, topi jerami + kaos polos nyaman, 1 pelindung streak.
+--   Streak 0 dengan tanggal catat terakhir = kemarin, jadi catatan pertama langsung menjadi streak 1.
 --
 -- KENAPA TIDAK MEMAKAI "DELETE/TRUNCATE sync_docs":
 --   Tiap perangkat menyimpan salinan datanya sendiri. Kalau baris di server dihapus begitu saja (atau
@@ -37,8 +43,8 @@ SELECT collection, count(*) AS dokumen_aktif
   FROM sync_docs WHERE NOT deleted GROUP BY collection ORDER BY collection;
 
 -- ------------------------------------------------------------
--- 1. AKTIVITAS: tandai terhapus semua dokumen selain profil & penugasan
---    (updated_by = NULL supaya penjaga app_guard_v56 tidak ikut memeriksa)
+-- 1. AKTIVITAS: tandai terhapus semua dokumen selain profil, penugasan, dan pengaturan anggaran
+--    (updated_by = NULL supaya penjaga app_guard_v56/v58/v59/v60 tidak ikut memeriksa)
 -- ------------------------------------------------------------
 UPDATE sync_docs
    SET deleted    = TRUE,
@@ -47,8 +53,15 @@ UPDATE sync_docs
        seq        = nextval('sync_seq'),
        updated_by = NULL,
        updated_at = now()
- WHERE collection NOT IN ('profiles', 'assignments')
+ WHERE collection NOT IN ('profiles', 'assignments', 'budget_configs')
    AND NOT deleted;
+
+-- Pengaturan anggaran milik akun yang sudah tidak ada ikut dibersihkan.
+UPDATE sync_docs d
+   SET deleted = TRUE, data = '{}'::jsonb, rev = rev + 1, seq = nextval('sync_seq'),
+       updated_by = NULL, updated_at = now()
+ WHERE d.collection = 'budget_configs' AND NOT d.deleted
+   AND NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id::text = d.data->>'userId');
 
 -- ------------------------------------------------------------
 -- 2. PROFIL: semua akun kembali ke keadaan "akun baru"
@@ -56,10 +69,12 @@ UPDATE sync_docs
 --    bila belum pernah diisi, dipakai bawaan aplikasi (anak SD 150.000, lainnya 1.500.000; tabungan 20%).
 -- ------------------------------------------------------------
 WITH today AS (
-  SELECT to_char((now() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS d
+  SELECT to_char((now() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD')     AS d,
+         to_char((now() AT TIME ZONE 'Asia/Jakarta')::date - 1, 'YYYY-MM-DD') AS yesterday
 ),
 src AS (
   SELECT p.id, p.username, p.display_name, p.role, p.is_active,
+         (p.role IN ('user', 'schoolchild')) AS is_player,
          coalesce(NULLIF(old.data->>'monthly_budget_target', '')::numeric,
                   CASE WHEN p.role = 'schoolchild' THEN 150000 ELSE 1500000 END) AS budget,
          NULLIF(old.data->>'monthly_saving_target', '')::numeric AS saving
@@ -76,7 +91,9 @@ SELECT 'profiles', s.id::text, s.id,
          'role', s.role,
          'isActive', s.is_active,
          'createdAt', t.d,
-         'avatar_theme', 'mochi-cat',
+         'avatar_theme', CASE s.role WHEN 'admin' THEN 'mochi-boss'
+                                     WHEN 'supervisor' THEN 'mochi-parent'
+                                     ELSE 'mochi-cat' END,
          'xp', 0,
          'level', 1,
          'currentStage', 1,
@@ -88,16 +105,17 @@ SELECT 'profiles', s.id::text, s.id,
          'ownedPets', jsonb_build_object('chubby_cat', jsonb_build_object(
              'species', 'chubby_cat', 'customName', 'Mochi', 'currentStage', 1,
              'stageXp', 0, 'stageRecordedDays', 0, 'unlockedAt', t.d)),
-         'ownedAccessories', jsonb_build_array('head_straw_hat', 'bg_warm_room'),
+         'ownedAccessories', CASE WHEN s.is_player THEN jsonb_build_array('head_straw_hat', 'outfit_tee')
+                                  ELSE '[]'::jsonb END,
          'equippedAccessories', '{}'::jsonb,
          'claimedPathMilestones', '[]'::jsonb,
          'supervisorCheers', '[]'::jsonb,
-         'points_balance', 0,
-         'lifetime_points', 0,
-         'current_streak', 1,
-         'longest_streak', 1,
-         'streak_freeze_count', 1,
-         'last_recorded_date', t.d,
+         'points_balance', CASE WHEN s.is_player THEN 500 ELSE 0 END,
+         'lifetime_points', CASE WHEN s.is_player THEN 500 ELSE 0 END,
+         'current_streak', 0,
+         'longest_streak', 0,
+         'streak_freeze_count', CASE WHEN s.is_player THEN 1 ELSE 0 END,
+         'last_recorded_date', t.yesterday,
          'monthly_budget_target', s.budget,
          'monthly_saving_target', coalesce(s.saving, round(s.budget * 0.2))
        ),
@@ -156,7 +174,7 @@ VALUES (NULL, 'reset_all_activity', NULL,
 
 -- ------------------------------------------------------------
 -- 6. SESUDAH: periksa hasilnya SEBELUM commit
---    Harapan: hanya 'profiles' (= jumlah akun) dan 'assignments' yang masih punya dokumen aktif.
+--    Harapan: hanya 'profiles' (= jumlah akun), 'assignments', dan 'budget_configs' yang masih punya dokumen aktif.
 -- ------------------------------------------------------------
 SELECT collection,
        count(*) FILTER (WHERE NOT deleted) AS dokumen_aktif,

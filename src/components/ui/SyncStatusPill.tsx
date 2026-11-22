@@ -118,6 +118,7 @@ function describe(s: ReturnType<typeof useSyncSnapshot>, b: BindState): { tone: 
  * - Mode fokus (sedang bermain game / menulis cerita): indikator disembunyikan sepenuhnya.
  * - Akun Anak SD: di dalam ruang (Cerita, Games, Pet, ...) indikator hanya muncul bila ada MASALAH (offline,
  *   gagal simpan), itu pun sebagai ikon kecil tanpa teks. Status lengkap tetap bisa dibuka di Portal (/app).
+ * - V6.1: Supervisor juga: tidak tampil saat menyimpan / tersimpan; masalah muncul sebagai ikon kecil di kanan bawah.
  * - V6.0: Pengguna Kas diperlakukan sama: saat menyimpan / tersimpan, indikator tidak tampil di halaman kerja
  *   (Jurnal Kas, Dompet, ...) supaya tidak menutupi tombol. Masalah tetap muncul sebagai ikon kecil.
  */
@@ -129,7 +130,9 @@ export function SyncStatusPill() {
   const boxRef = useRef<HTMLDivElement>(null);
   const focus = useFocusMode();
   const pathname = usePathname();
-  const quietRole = useBukuDompetStore((st) => st.currentRole === "schoolchild" || st.currentRole === "user");
+  const role = useBukuDompetStore((st) => st.currentRole);
+  const isSupervisor = role === "supervisor";
+  const quietRole = role === "schoolchild" || role === "user" || isSupervisor;
 
   useEffect(() => {
     if (!open) return;
@@ -148,8 +151,8 @@ export function SyncStatusPill() {
   if (!snap.ready && bind.status !== "unbound") return null;
   const d = describe(snap, bind);
   if (focus) return null;
-  // Anak SD & Pengguna Kas di dalam ruang: diam selama semuanya baik-baik saja.
-  const quiet = quietRole && pathname !== "/app";
+  // Anak SD & Pengguna Kas di dalam ruang, dan Supervisor di semua halamannya (V6.1): diam selama semuanya baik-baik saja.
+  const quiet = quietRole && (isSupervisor || pathname !== "/app");
   if (quiet && !open && (d.tone === "ok" || d.tone === "work")) return null;
   const compact = (d.tone === "ok" || quiet) && !open;
   const run = async (fn: () => Promise<void>) => {
@@ -167,7 +170,11 @@ export function SyncStatusPill() {
   return (
     <div
       ref={boxRef}
-      className="fixed left-3 z-[60] bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-4 max-w-[calc(100vw-1.5rem)]"
+      className={cn(
+        "fixed z-[60] bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-4 max-w-[calc(100vw-1.5rem)]",
+        // Supervisor: tombol Musik & Keluar ada di pojok kiri bawah sidebar, jadi ikon masalah pindah ke kanan.
+        isSupervisor ? "right-3 flex flex-col items-end" : "left-3"
+      )}
     >
       {open && (
         <div

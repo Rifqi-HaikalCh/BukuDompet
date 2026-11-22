@@ -6,7 +6,7 @@
  *  ┌ Catat ──────────────────────────────────────────────────────────────┐
  *  │ 1. Ringkasan: pengeluaran hari ini / minggu ini / bulan ini terhadap batasnya (cincin berwarna). │
  *  │ 2. Catat Kas: formulir langsung di halaman (bukan modal).                                         │
- *  │ 3. Riwayat Kas Hari Ini.                                                                          │
+ *  │ 3. Riwayat Kas (mengikuti tanggal yang dipilih di Catat Kas).                                     │
  *  └──────────────────────────────────────────────────────────────────────┘
  *  ┌ Buku Jurnal (V6.0) ─ tiap bagian tertutup, dibuka bila perlu, urut prioritas ──────────┐
  *  │ 1. Buku Kas: Ringkasan Kas + Riwayat Struk DIGABUNG (Hari: kalender & struk; Minggu: per hari; │
@@ -30,17 +30,18 @@ import type { FinTx } from "@/lib/finance/types";
 import { ReceiptCardItem, TransactionDayFeed, WeekByDay } from "@/components/journey/ReceiptViews";
 import { CategorySpendList } from "@/components/journey/CategorySpendList";
 import { fairCategoryLimits, fairStatus, topSpendCategories } from "@/lib/finance/insights";
-import { CashReconcileCard } from "@/components/user/FinanceHabitCards";
 import { CashEntryForm } from "@/components/user/TransactionDrawer";
 import { MyTargetsCard } from "@/components/wallet/MyTargetsSheet";
 import { LumiSection } from "@/components/ui/LumiSection";
 import { PlayBuddy } from "@/components/schoolchild/GuideBuddy";
 import { useBukuDompetStore } from "@/store/useBukuDompetStore";
 import { useFinanceContext } from "@/lib/use-finance";
-import { addDaysStr, localDateStr } from "@/lib/dates";
+import { addDaysStr, localDateStr, mediumDateLabel } from "@/lib/dates";
 import { soundEffects } from "@/lib/sound-effects";
 import { cn, formatCompactRupiah } from "@/lib/utils";
 import { useViewedUser } from "@/lib/use-viewed-user";
+import { MoneyPositionCard } from "@/components/wallet/MoneyPositionCard";
+import { TransactionActions } from "@/components/journey/TransactionEditor";
 import { useRouter } from "next/navigation";
 import { useUserCategories } from "@/lib/use-categories";
 import { TutorialButton, TutorialTour, useTutorial, type TourStep } from "@/components/tutorial/TutorialTour";
@@ -48,7 +49,7 @@ import { TutorialButton, TutorialTour, useTutorial, type TourStep } from "@/comp
 type SummaryTab = "day" | "week" | "month";
 
 const MENU: { id: KasMenuId; label: string; hint: string; tone: string }[] = [
-  { id: "catat", label: "Catat", hint: "Ringkasan, catat kas, riwayat hari ini", tone: "bg-[#EFFBE6] border-[#9ED87A] border-b-[#58CC02]" },
+  { id: "catat", label: "Catat", hint: "Ringkasan, catat kas, riwayat kas", tone: "bg-[#EFFBE6] border-[#9ED87A] border-b-[#58CC02]" },
   { id: "buku", label: "Buku Jurnal", hint: "Buku kas, kategori, target, detektif", tone: "bg-[#EEF8FF] border-[#9BD3FF] border-b-[#38B6FF]" },
 ];
 
@@ -131,7 +132,7 @@ export function CashJournal() {
     { target: '[data-tour="kas-summary"]', before: toCatat, title: "Ringkasan pengeluaran", text: "Tiga lingkaran ini membandingkan belanja hari ini, minggu ini, dan bulan ini dengan batas amanmu. Hijau aman, kuning hati-hati, merah lewat batas.", mood: "think" },
     { target: '[data-tour="cash-form"]', before: toCatat, title: "Catat kas di sini", text: "Pilih Keluar, Masuk, atau Nabung. Tulis nominal atau rincian barang, lalu pilih kategori. Kategori menentukan dompet mana yang dipakai.", mood: "idle" },
     { target: '[data-tour="cash-form"]', before: toCatat, title: "Aku ikut mengecek", text: "Kalau nominalnya janggal, misalnya dua rupiah atau lebih besar dari uang bulananmu, aku akan menyorot kolomnya dan bertanya dulu sebelum disimpan.", mood: "ask" },
-    { target: '[data-tour="kas-today"]', before: toCatat, title: "Riwayat hari ini", text: "Setiap catatan hari ini muncul di sini. Bisa diubah atau dihapus kalau salah tulis.", mood: "wow" },
+    { target: '[data-tour="kas-today"]', before: toCatat, title: "Riwayat Kas", text: "Catatan di tanggal yang kamu pilih saat mencatat muncul di sini. Bisa diubah atau dihapus kalau salah tulis.", mood: "wow" },
     { target: "#buku-kas", before: toBuku, title: "Buku Kas", text: "Ringkasan dan riwayat struk ada di satu buku. Tab Hari untuk kalender, Minggu untuk catatan per hari, Bulan untuk tren.", mood: "think" },
     { target: "#buku-kategori", before: toBuku, title: "Pengeluaran per kategori", text: "Ketuk kategori untuk melihat barang apa saja yang dibeli. Garis putus-putus adalah batas wajar yang kuhitung dari uang bulananmu.", mood: "wow" },
     { target: "#buku-target", before: toBuku, title: "Target dan kalkulasi", text: "Atur target uang bulanan dan tabunganmu sendiri. Angka sisa mingguan dan bulanan dihitung otomatis.", mood: "idle" },
@@ -180,7 +181,10 @@ export function CashJournal() {
       ? "Hari ini sudah melewati batas aman harian. Besok kita hemat lagi ya."
       : "Keuanganmu masih aman. Catat setiap pengeluaran supaya angka ini tetap jujur!";
 
-  const todayTx = useMemo(() => userTransactions.filter((t) => t.transaction_date === today), [userTransactions, today]);
+  /* Riwayat Kas mengikuti tanggal yang dipilih di formulir Catat Kas */
+  const [catatDate, setCatatDate] = useState(today);
+  const todayTx = useMemo(() => userTransactions.filter((t) => t.transaction_date === catatDate), [userTransactions, catatDate]);
+  const catatIsToday = catatDate === today;
   const todayTotals = useMemo(() => {
     const sum = (type: string) => todayTx.filter((t) => t.type === type).reduce((s, t) => s + Number(t.total_amount), 0);
     return { income: sum("income"), expense: sum("expense"), saving: sum("saving") };
@@ -278,6 +282,7 @@ export function CashJournal() {
                   <SpendRing label="Bulan ini" spent={monthSpent} limit={monthLimit} foot={`${daysLeft} hari lagi`} delay={0.16} />
                 </div>
                 <PlayBuddy size="sm" text={lumiLine} cheer={monthPct >= 100 ? "oops" : monthPct >= 80 ? "think" : "idle"} />
+                <MoneyPositionCard userId={profile.id} readOnly={currentRole === "supervisor"} name={profile.display_name} />
               </section>
 
               {/* 2. Catat Kas (langsung di halaman) */}
@@ -286,15 +291,16 @@ export function CashJournal() {
                   <CozyIcon name="plus_record" size={26} />
                   <h2 className="font-display text-lg font-extrabold text-[#3D352E]">Catat Kas</h2>
                 </div>
-                <CashEntryForm variant="inline" onDone={() => setTransactionDrawerOpen(false)} />
+                <CashEntryForm variant="inline" onDone={() => setTransactionDrawerOpen(false)} onDateChange={setCatatDate} />
               </section>
 
-              {/* 3. Riwayat kas hari ini */}
-              <section aria-label="Riwayat kas hari ini" className="space-y-3 min-w-0" data-tour="kas-today">
+              {/* 3. Riwayat kas (tanggal yang dipilih di Catat Kas) */}
+              <section aria-label="Riwayat kas" className="space-y-3 min-w-0" data-tour="kas-today">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
                     <CozyIcon name="missions_scroll" size={26} />
-                    <h2 className="font-display text-lg font-extrabold text-[#3D352E]">Riwayat Kas Hari Ini</h2>
+                    <h2 className="font-display text-lg font-extrabold text-[#3D352E]">Riwayat Kas</h2>
+                    <span className="text-[11px] font-bold text-[#7A6E65]">{catatIsToday ? "hari ini" : mediumDateLabel(catatDate)}</span>
                   </div>
                   <span className="text-[11px] font-display font-extrabold tabular-nums text-[#7A6E65]">
                     <span className="text-[#C83E2B]">-{formatCompactRupiah(todayTotals.expense)}</span>
@@ -303,7 +309,7 @@ export function CashJournal() {
                 </div>
                 {todayTx.length === 0 ? (
                   <CozyCard tone="white" className="text-center space-y-2 py-6">
-                    <p className="font-display text-base font-extrabold text-[#3D352E]">Belum ada catatan hari ini</p>
+                    <p className="font-display text-base font-extrabold text-[#3D352E]">{catatIsToday ? "Belum ada catatan hari ini" : "Belum ada catatan di tanggal ini"}</p>
                     <button type="button" onClick={goToForm} className="text-xs font-display font-extrabold text-[#1E88E5] underline cursor-pointer">
                       Mulai catat di atas
                     </button>
@@ -375,12 +381,19 @@ export function CashJournal() {
                         <DaySummary income={dayTotals.income} expense={dayTotals.expense} saving={dayTotals.saving} dssl={report.dssl} isToday={dayStr === today} zeroSpend={zeroSpendDates.includes(dayStr)} frozen={streakFreezeDates.includes(dayStr)} />
                         <TxFilter value={txFilter} onChange={setTxFilter} />
                         <TransactionDayFeed dateStr={dayStr} transactions={filteredDay} onAddClick={() => setTransactionDrawerOpen(true, dayStr)} />
-                        <CashReconcileCard userId={profile.id} />
                       </>
                     )}
                     {tab === "week" && <WeekByDay transactions={weeklyTransactions} today={today} dssl={report.dssl} />}
                     {tab === "month" && (
-                      <MonthlyTrend transactions={userTransactions as unknown as FinTx[]} userId={profile.id} today={today} monthlyBudget={profile.monthly_budget_target} savingTarget={profile.monthly_saving_target} />
+                      <MonthlyTrend
+                        transactions={userTransactions as unknown as FinTx[]}
+                        userId={profile.id}
+                        today={today}
+                        monthlyBudget={profile.monthly_budget_target}
+                        savingTarget={profile.monthly_saving_target}
+                        dssl={report.dssl}
+                        renderActions={currentRole === "supervisor" ? undefined : (tx) => <TransactionActions tx={tx} />}
+                      />
                     )}
                   </motion.div>
                 </AnimatePresence>

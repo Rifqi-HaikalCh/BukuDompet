@@ -15,7 +15,7 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { GuideCharacter, type BuddyCheer } from "@/components/schoolchild/GuideBuddy";
 import { GlyphInline } from "@/components/illustrations/GlyphIcons";
 import { soundEffects } from "@/lib/sound-effects";
-import { speakLumi, stopLumi, useLumiVoice } from "@/lib/lumi-voice";
+import { isLumiSpeaking, speakLumi, stopLumi, useLumiVoice } from "@/lib/lumi-voice";
 import { cn } from "@/lib/utils";
 
 export interface TourStep {
@@ -45,7 +45,9 @@ function measure(sel: string | undefined): Rect | null {
 }
 
 /** Perkiraan lama Kak Lumi membacakan satu langkah (ms). */
-const readMs = (s: TourStep) => Math.max(AUTO_MS, (s.title.length + s.text.length) * 62 + 1500);
+const readMs = (s: TourStep) => Math.max(AUTO_MS, (s.title.length + s.text.length) * 72 + 2500);
+/** Judul diucapkan sebagai seruan tanpa nomor urut ("2. Menu pemantauan" → "Menu pemantauan!"). */
+const spokenTitle = (t: string) => t.replace(/^\d+\.\s*/, "").replace(/[.!?]*$/, "!");
 
 /** Lingkaran-lingkaran kecil yang beterbangan di sekitar Kak Lumi agar layar tutorial terasa hidup. */
 function Sparkles() {
@@ -190,11 +192,11 @@ export function TutorialTour({
       return;
     }
     setSpeaking(true);
-    const stop = speakLumi(`${step.title}. ${step.text}`, () => {
+    const stop = speakLumi(`${spokenTitle(step.title)} ${step.text}`, () => {
       setSpeaking(false);
       if (playing && !last && !alert) {
         window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => go(1), 700);
+        timer.current = window.setTimeout(() => go(1), 600);
       }
     });
     return () => {
@@ -207,7 +209,12 @@ export function TutorialTour({
   useEffect(() => {
     window.clearTimeout(timer.current);
     if (!open || !playing || last || alert) return;
-    timer.current = window.setTimeout(() => go(1), voice.enabled ? stepMs + 2500 : stepMs);
+    // Dengan suara: jangan pernah memotong Kak Lumi; selama masih bicara, tunggu lagi.
+    const tick = () => {
+      if (voice.enabled && isLumiSpeaking()) timer.current = window.setTimeout(tick, 600);
+      else go(1);
+    };
+    timer.current = window.setTimeout(tick, voice.enabled ? stepMs + 1500 : stepMs);
     return () => window.clearTimeout(timer.current);
   }, [open, playing, i, last, go, alert, voice.enabled, stepMs]);
 

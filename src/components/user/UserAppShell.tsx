@@ -4,11 +4,12 @@ import React, { Suspense, useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Volume2, VolumeX, Snowflake } from "@/components/illustrations/UiGlyphs";
+import { Snowflake } from "@/components/illustrations/UiGlyphs";
 import { useBukuDompetStore, isChildRole } from "@/store/useBukuDompetStore";
 import { useFamilyStore } from "@/store/useFamilyStore";
 import { analyzeSpendingDetective, getLevelFromXp } from "@/lib/spending-detective";
-import { GROWTH_STAGE_META, getSpeciesInfo } from "@/components/illustrations/PetAvatarSystem";
+import { CustomizablePetAvatar, GROWTH_STAGE_META, getSpeciesInfo } from "@/components/illustrations/PetAvatarSystem";
+import { ProfileMenu } from "@/components/user/ProfileMenu";
 import { BukuDompetLogo } from "@/components/illustrations/BukuDompetLogo";
 import { CozyIcon } from "@/components/illustrations/CozyIcons";
 import { RollingNumber, FloatingRewardBanner } from "@/components/ui/CozyPrimitives";
@@ -156,7 +157,7 @@ export function UserAppShell({ children }: { children: React.ReactNode }) {
         badgeText="Ganti Akun BukuDompet"
       />
 
-      {/* Top Sticky HUD */}
+      {/* Header ringkas (V6.1): logo • streak • poin • satu tombol profil. Musik, tabungan, pet, dan keluar ada di menu profil. */}
       <header className="sticky top-0 z-40 bg-[#FFFDF9]/92 backdrop-blur-md border-b-2 border-[#E6DFD2]">
         <div className="max-w-[1240px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 min-w-0">
           <Link
@@ -169,58 +170,8 @@ export function UserAppShell({ children }: { children: React.ReactNode }) {
             <BukuDompetLogo variant="full" size="sm" className="hidden sm:block h-10 w-auto" />
           </Link>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F7F3EB] border border-[#E6DFD2] text-xs font-display font-extrabold text-[#3D352E]">
-              @{userProfile.username} • {petName}
-            </span>
-
-            <button
-              type="button"
-              onClick={() => {
-                soundEffects.tactileClick();
-                toggleBgm();
-              }}
-              aria-label={isBgmPlaying ? "Matikan musik latar" : "Nyalakan musik latar"}
-              title={
-                isBgmPlaying
-                  ? "Matikan Musik Latar Cozy"
-                  : "Nyalakan Musik Latar Cozy (Kalimba & Piano)"
-              }
-              className={cn(
-                "px-2.5 sm:px-3 py-1.5 rounded-2xl border-2 border-b-[4px] active:border-b-[2px] active:translate-y-[2px] transition-all flex items-center gap-1.5 cursor-pointer shrink-0 font-display text-xs font-extrabold",
-                isBgmPlaying
-                  ? "bg-[#EFFBE6] border-[#C3EFA4] border-b-[#9EE070] text-[#2E6F00]"
-                  : "bg-[#F7F3EB] border-[#E6DFD2] border-b-[#D4C9B4] text-[#7A6E65]"
-              )}
-            >
-              {isBgmPlaying ? (
-                <Volume2 className="w-4 h-4 text-[#58CC02]" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-[#7A6E65]" aria-hidden="true" />
-              )}
-              <span className="hidden md:inline">
-                {isBgmPlaying ? "Musik: Nyala" : "Musik: Senyap"}
-              </span>
-            </button>
-
-            {/* Catat Tabungan */}
-            <button
-              type="button"
-              onClick={() => {
-                soundEffects.tactileClick();
-                setSavingsModalOpen(true);
-              }}
-              aria-label="Catat Tabungan"
-              title="Catat Tabungan ke celengan"
-              className="px-2.5 py-1.5 rounded-2xl bg-[#EEF8FF] hover:bg-[#DEF2FF] border-2 border-[#BCE3FF] border-b-[4px] border-b-[#89CAFF] active:border-b-[2px] active:translate-y-[2px] transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <CozyIcon name="cat_saving" size={20} />
-              <span className="hidden md:inline font-display text-xs font-extrabold text-[#1565C0]">
-                Tabungan
-              </span>
-            </button>
-
-            {/* Streak Pill */}
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Streak */}
             <button
               type="button"
               onClick={() => {
@@ -231,32 +182,19 @@ export function UserAppShell({ children }: { children: React.ReactNode }) {
                   router.push("/app/kas");
                 }
               }}
-              title={isCold ? "Streak padam. Catat hari ini untuk menghangatkannya lagi" : (isKid ? "Buka Kalender Streak dan Rekap Catatan" : "Buka Jurnal Kas: kalender dan ringkasan harian")}
+              title={isCold ? "Streak padam. Catat hari ini untuk menghangatkannya lagi" : isKid ? "Buka Kalender Streak" : "Buka Jurnal Kas"}
               aria-label={`Streak ${userProfile.current_streak} hari${isCold ? ", padam" : ""}`}
               className={cn(
-                "px-2.5 sm:px-3.5 py-1.5 rounded-2xl border-2 border-b-[4px] active:border-b-[2px] active:translate-y-[2px] transition-all flex items-center gap-1.5 cursor-pointer shrink-0",
-                isCold
-                  ? "bg-[#EBF3F9] hover:bg-[#DDEBF5] border-[#B8D4E8] border-b-[#8DB8D6]"
-                  : "bg-[#FFFBEB] hover:bg-[#FFF5D1] border-[#FDE08D] border-b-[#F5C84C]"
+                "h-10 px-3 rounded-2xl border-2 border-b-[4px] active:border-b-[2px] active:translate-y-[2px] transition-all flex items-center gap-1.5 cursor-pointer shrink-0",
+                isCold ? "bg-[#EBF3F9] border-[#B8D4E8] border-b-[#8DB8D6]" : "bg-[#FFFBEB] border-[#FDE08D] border-b-[#F5C84C]"
               )}
             >
-              {isCold ? (
-                <Snowflake className="w-5 h-5 text-[#1E88E5]" aria-hidden="true" />
-              ) : (
-                <CozyIcon name="flame_streak" size={22} animated />
-              )}
-              <span
-                className={cn(
-                  "font-display font-extrabold tabular-nums text-xs sm:text-sm",
-                  isCold ? "text-[#1B4F7A]" : "text-[#4A3500]"
-                )}
-              >
-                {userProfile.current_streak}
-              </span>
-              <span className="hidden md:inline text-xs font-bold text-[#7A6E65]">Hari</span>
+              {isCold ? <Snowflake className="w-5 h-5 text-[#1E88E5]" aria-hidden="true" /> : <CozyIcon name="flame_streak" size={22} animated />}
+              <span className={cn("font-display font-extrabold tabular-nums text-sm", isCold ? "text-[#1B4F7A]" : "text-[#4A3500]")}>{userProfile.current_streak}</span>
+              <span className="hidden sm:inline text-xs font-bold text-[#7A6E65]">hari</span>
             </button>
 
-            {/* Dompet Poin */}
+            {/* Poin */}
             <motion.button
               type="button"
               animate={hudPulse ? { scale: [1, 1.18, 1] } : { scale: 1 }}
@@ -265,47 +203,48 @@ export function UserAppShell({ children }: { children: React.ReactNode }) {
                 soundEffects.tactileClick();
                 setCashoutModalOpen(true);
               }}
-              aria-label="Buka dompet poin"
-              className="px-2.5 sm:px-3.5 py-1.5 rounded-2xl bg-[#FFC800] hover:bg-[#FFD22B] border-0 border-b-[4px] border-b-[#E5A400] active:border-b-[2px] active:translate-y-[2px] transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+              aria-label={`${userProfile.points_balance} poin, buka dompet poin`}
+              className="h-10 px-3 rounded-2xl bg-[#FFC800] hover:bg-[#FFD22B] border-b-[4px] border-b-[#E5A400] active:border-b-[2px] active:translate-y-[2px] transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <CozyIcon name="coin_rupiah" size={20} />
-              <RollingNumber
-                value={userProfile.points_balance}
-                suffix=" Poin"
-                className="text-xs sm:text-sm text-[#4A3500]"
-              />
+              <RollingNumber value={userProfile.points_balance} className="text-sm text-[#4A3500]" />
+              <span className="hidden sm:inline text-xs font-bold text-[#4A3500]/80">poin</span>
             </motion.button>
 
-            <motion.div
-              animate={hudPulse ? { scale: [1, 1.16, 1] } : { scale: 1 }}
-              transition={{ duration: 0.35 }}
-              className="hidden sm:block shrink-0"
-            >
-              <Link
-                href="/app/pets"
-                onClick={(e) => handleNavClick(e, "/app/pets")}
-                className="px-2.5 sm:px-3.5 py-1.5 rounded-2xl bg-[#EEF8FF] hover:bg-[#DEF2FF] border-2 border-[#BCE3FF] border-b-[4px] border-b-[#89CAFF] flex items-center gap-1.5 transition-all"
-              >
-                <CozyIcon name="xp_star" size={20} />
-                <span className="font-display text-xs sm:text-sm font-extrabold text-[#1565C0]">
-                  {stageMeta.name}
-                </span>
-              </Link>
-            </motion.div>
-
-            <button
-              type="button"
-              onClick={() => {
+            <ProfileMenu
+              name={userProfile.display_name}
+              username={userProfile.username}
+              petName={petName}
+              stageName={stageMeta.name}
+              avatar={
+                <CustomizablePetAvatar
+                  species={userProfile.activeSpecies || "chubby_cat"}
+                  stage={currentStage as never}
+                  mood={report.petMood}
+                  customName={petName}
+                  equippedAccessories={userProfile.equippedAccessories}
+                  className="w-full h-full pointer-events-none"
+                />
+              }
+              music={isBgmPlaying}
+              onMusic={() => {
+                soundEffects.tactileClick();
+                toggleBgm();
+              }}
+              onSaving={() => {
+                soundEffects.tactileClick();
+                setSavingsModalOpen(true);
+              }}
+              onPet={() => {
+                soundEffects.tactileClick();
+                triggerActionLoading(6000);
+                router.push("/app/pets");
+              }}
+              onExit={() => {
                 soundEffects.tactileClick();
                 setConfirmExitOpen(true);
               }}
-              aria-label="Ganti akun atau keluar"
-              title="Ganti Akun / Keluar ke Brankas Login"
-              className="px-2.5 py-1.5 rounded-2xl bg-[#F7F3EB] hover:bg-[#FFEAE6] border-2 border-[#E6DFD2] border-b-[4px] border-b-[#D4C9B4] active:border-b-[2px] active:translate-y-[2px] transition-all cursor-pointer flex items-center gap-1 text-xs font-display font-extrabold text-[#3D352E] shrink-0"
-            >
-              <CozyIcon name="lock_cozy" size={18} />
-              <span className="hidden xl:inline">Keluar</span>
-            </button>
+            />
           </div>
         </div>
       </header>

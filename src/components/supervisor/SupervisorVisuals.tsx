@@ -179,8 +179,8 @@ export function AllClearCheck() {
 /* ───────────── cara kerja (3 langkah beranimasi) ───────────── */
 
 const STEPS: { icon: GlyphName; title: string; body: string; visual: "open" | "mood" | "guard" }[] = [
-  { icon: "coin", title: "1. Anak membuka dompet", body: "Anak membagi uang bulanannya ke dompet: mengikuti rekomendasi sistem atau menyusun sendiri. Setiap dompet tercatat cara pembukaannya.", visual: "open" },
-  { icon: "eye", title: "2. Anda memantau, tidak mengubah", body: "Dompet anak tampil hanya-lihat. Wajah dompet menunjukkan kondisinya: senang = aman, cemas = menipis, pusing = hampir habis.", visual: "mood" },
+  { icon: "coin", title: "1. Anak membuka dompet", body: "Anak membagi uang bulanannya ke beberapa dompet sesuai keperluan, misalnya makan, transport, dan jajan.", visual: "open" },
+  { icon: "eye", title: "2. Anda memantau saldonya", body: "Wajah dompet menunjukkan kondisinya: senang = aman, cemas = menipis, pusing = hampir habis.", visual: "mood" },
   { icon: "shield_check", title: "3. Anda memegang kendali", body: "Anggaran, tabungan wajib, kebutuhan darurat, dan pinjaman celengan hanya jadi nyata setelah Anda menyetujuinya.", visual: "guard" },
 ];
 

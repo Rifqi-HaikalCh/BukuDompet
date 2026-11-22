@@ -15,7 +15,7 @@ import { MedalBadge } from "@/components/illustrations/PraiseBadges";
 import { CozyIcon } from "@/components/illustrations/CozyIcons";
 import { CozyCard, TactileButton, ChunkyProgressBar } from "@/components/ui/CozyPrimitives";
 import { notify } from "@/lib/notify";
-import { DEFAULT_TITLE_ID, MEDAL_TITLE_ID } from "@/lib/badge-catalog";
+import { DEFAULT_TITLE_ID, MEDAL_TITLE_ID, titleName } from "@/lib/badge-catalog";
 import { soundEffects, fireCozyConfetti } from "@/lib/sound-effects";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +58,7 @@ function MedalCard({ progress, profile }: { progress: MedalProgress; profile: Pr
       </div>
 
       <p className="text-[11px] font-bold text-[#4A3500] bg-[#FFFBEB] border border-[#FDE08D] rounded-xl px-2.5 py-1 tabular-nums">
-        Hadiah tonggak: +{def.rewardPoints} Poin, +{def.rewardXp} Stage XP & Gelar &ldquo;{def.title}&rdquo;
+        Hadiah tonggak: +{def.rewardPoints} Poin, +{def.rewardXp} Stage XP & Gelar &ldquo;{titleName(titleId)}&rdquo;
       </p>
 
       <div className="flex items-center justify-center gap-2 flex-wrap w-full">
@@ -87,7 +87,7 @@ function MedalCard({ progress, profile }: { progress: MedalProgress; profile: Pr
             disabled={wearing}
             onClick={() => {
               soundEffects.tactileClick();
-              notify.result(equipBadge(profile.id, { titleId }), `Gelar "${def.title}" terpasang`, "Belum bisa dipasang");
+              notify.result(equipBadge(profile.id, { titleId }), `Gelar "${titleName(titleId)}" terpasang`, "Belum bisa dipasang");
             }}
             className={cn(
               "px-2.5 py-1 rounded-xl border-2 text-[11px] font-display font-extrabold cursor-pointer",

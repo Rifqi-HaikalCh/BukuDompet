@@ -39,8 +39,8 @@ function greeting(): string {
 
 const DAY_LETTER = ["S", "S", "R", "K", "J", "S", "M"];
 
-/** Latar langit: matahari, awan melayang, bukit hijau, koin-koin kecil yang berayun. */
-function Scene() {
+/** Latar langit: matahari, awan melayang, bukit hijau, dan (khusus Anak SD) koin-koin kecil yang berayun. */
+function Scene({ coins }: { coins: boolean }) {
   return (
     <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-[inherit]">
       <div className="absolute inset-0 bg-gradient-to-b from-[#A8E0FF] via-[#D6F1FF] to-[#FFF4D6]" />
@@ -59,7 +59,7 @@ function Scene() {
         <path d="M0 70 Q80 20 170 60 T400 40 V120 H0Z" fill="#B6EC8A" />
         <path d="M0 92 Q100 52 210 84 T400 74 V120 H0Z" fill="#8EDB5A" />
       </svg>
-      {[
+      {coins && [
         { left: "12%", top: "52%", d: 3.2 },
         { left: "46%", top: "40%", d: 4.1 },
         { left: "86%", top: "56%", d: 3.6 },
@@ -140,7 +140,7 @@ export function PortalHome() {
     <div className="space-y-5 min-w-0">
       {/* ───────── Hero ───────── */}
       <section aria-label="Sapaan" className="relative rounded-[2rem] border-2 border-[#BCE3FF] border-b-[6px] border-b-[#89CAFF] overflow-hidden min-h-[19rem]">
-        <Scene />
+        <Scene coins={isKid} />
         <div className="relative p-4 sm:p-6 grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-end h-full">
           <div className="min-w-0 space-y-3 self-start">
             <div className="min-w-0">

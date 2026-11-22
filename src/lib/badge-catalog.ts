@@ -1,6 +1,6 @@
 /**
  * Katalog Gelar & Latar Badge (Versi 5.3).
- * - Gelar = tulisan pengenal/pujian di samping nama pet (mis. "Ksatria Celengan").
+ * - Gelar = tulisan pengenal/pujian di samping nama pet (mis. "Ketua Kelas").
  * - Latar = tampilan belakang badge gelar (warna, pola, efek kilau/aurora).
  * Cara mendapatkan: awal (gratis), Butik (Poin), Misi (klaim medali), Peta Jalur (Peti Harta tiap 7 hari).
  * Sepenuhnya data statis tanpa Math.random.
@@ -56,39 +56,39 @@ export interface BadgeBgDef {
   fx?: BadgeFx;
 }
 
-/* ───────────────────────── Gelar ───────────────────────── */
+/* ───────────────────────── Gelar (panggilan di sekolah & keluarga) ───────────────────────── */
 
 const SHOP_TITLES: [string, string, Rarity, number][] = [
-  ["rajin_menabung", "Si Rajin Menabung", "umum", 200],
-  ["pencatat_ceria", "Pencatat Ceria", "umum", 200],
-  ["hemat_pangkal_kaya", "Hemat Pangkal Kaya", "umum", 250],
-  ["bintang_kecil", "Bintang Kecil", "umum", 250],
-  ["jagoan_jajan_bijak", "Jagoan Jajan Bijak", "umum", 300],
-  ["sahabat_celengan", "Sahabat Celengan", "umum", 300],
-  ["penjaga_dompet", "Penjaga Dompet", "langka", 700],
-  ["ksatria_celengan", "Ksatria Celengan", "langka", 800],
-  ["peramu_anggaran", "Peramu Anggaran", "langka", 900],
-  ["rubah_hemat", "Rubah Hemat", "langka", 900],
-  ["kapten_kas_kecil", "Kapten Kas Kecil", "langka", 1000],
-  ["pemburu_diskon", "Pemburu Diskon", "langka", 1000],
-  ["pangeran_tabungan", "Pangeran Tabungan", "epik", 2200],
-  ["putri_hemat", "Putri Hemat Jelita", "epik", 2200],
-  ["naga_penjaga_emas", "Naga Penjaga Emas", "epik", 2600],
-  ["maestro_anggaran", "Maestro Anggaran", "epik", 2800],
-  ["penyihir_koin", "Penyihir Koin", "epik", 3000],
-  ["dewa_dompet", "Dewa Dompet Abadi", "mitos", 6000],
-  ["penguasa_aurora", "Penguasa Aurora Koin", "mitos", 7000],
-  ["phoenix_keuangan", "Phoenix Keuangan", "mitos", 8000],
-  ["legenda_langit", "Legenda Langit Rupiah", "mitos", 9000],
+  ["rajin_menabung", "Si Bungsu Ceria", "umum", 200],
+  ["pencatat_ceria", "Teman Sebangku", "umum", 200],
+  ["hemat_pangkal_kaya", "Petugas Piket", "umum", 250],
+  ["bintang_kecil", "Bintang Kelas", "umum", 250],
+  ["jagoan_jajan_bijak", "Kakak Penyayang", "umum", 300],
+  ["sahabat_celengan", "Adik Kesayangan", "umum", 300],
+  ["penjaga_dompet", "Sekretaris Kelas", "langka", 700],
+  ["ksatria_celengan", "Bendahara Kelas", "langka", 800],
+  ["peramu_anggaran", "Wakil Ketua Kelas", "langka", 900],
+  ["rubah_hemat", "Kakak Teladan", "langka", 900],
+  ["kapten_kas_kecil", "Ketua Kelas", "langka", 1000],
+  ["pemburu_diskon", "Anggota OSIS", "langka", 1000],
+  ["pangeran_tabungan", "Ketua OSIS", "epik", 2200],
+  ["putri_hemat", "Pemimpin Upacara", "epik", 2200],
+  ["naga_penjaga_emas", "Juara Umum", "epik", 2600],
+  ["maestro_anggaran", "Kebanggaan Keluarga", "epik", 2800],
+  ["penyihir_koin", "Duta Sekolah", "epik", 3000],
+  ["dewa_dompet", "Siswa Berprestasi", "mitos", 6000],
+  ["penguasa_aurora", "Teladan Satu Sekolah", "mitos", 7000],
+  ["phoenix_keuangan", "Pahlawan Keluarga", "mitos", 8000],
+  ["legenda_langit", "Legenda Sekolah", "mitos", 9000],
 ];
 
 const JOURNEY_TITLES: [string, string, Rarity, number][] = [
-  ["pejalan_pagi", "Pejalan Pagi", "umum", 7],
-  ["penjelajah_sabana", "Penjelajah Sabana", "umum", 21],
-  ["pendaki_berani", "Pendaki Berani", "langka", 35],
-  ["pelaut_tangguh", "Pelaut Tangguh", "langka", 49],
-  ["penjaga_hutan", "Penjaga Hutan Ajaib", "epik", 63],
-  ["pemburu_bintang", "Pemburu Bintang", "mitos", 77],
+  ["pejalan_pagi", "Si Tepat Waktu", "umum", 7],
+  ["penjelajah_sabana", "Pengurus Perpustakaan", "umum", 21],
+  ["pendaki_berani", "Pengibar Bendera", "langka", 35],
+  ["pelaut_tangguh", "Pemimpin Regu Pramuka", "langka", 49],
+  ["penjaga_hutan", "Kakak Pembina", "epik", 63],
+  ["pemburu_bintang", "Alumni Kebanggaan", "mitos", 77],
 ];
 
 const TIER_RARITY: Record<MedalTier, Rarity> = { bronze: "umum", silver: "langka", gold: "epik", diamond: "mitos" };
@@ -98,14 +98,49 @@ export const SELF_CONTROL_TITLE_ID = "t_penahan_diri";
 
 export const MEDAL_TITLE_ID = (medalId: string): string => `m:${medalId}`;
 
+/**
+ * Gelar (V6.1) bertema panggilan di sekolah dan keluarga, berlaku untuk semua peran.
+ * Nama medali tetap sama; yang dipakai di badge adalah gelar di bawah ini. Id tidak berubah, jadi gelar yang
+ * sudah dimiliki tetap terpasang dan otomatis tampil dengan nama barunya.
+ */
+export const MEDAL_GELAR: Record<string, string> = {
+  streak_7: "Anak Konsisten",
+  streak_30: "Murid Paling Rajin",
+  streak_60: "Siswa Teladan",
+  streak_100: "Legenda Kehadiran",
+  detail_5: "Juru Tulis Kelas",
+  detail_25: "Sekretaris Andalan",
+  detail_75: "Kepala Sekretariat",
+  saver_50k: "Anak Hemat",
+  saver_500k: "Kakak Hemat",
+  saver_2m: "Kebanggaan Ayah Ibu",
+  safe_7: "Anak Bisa Dipercaya",
+  safe_30: "Andalan Keluarga",
+  days_14: "Murid Setia",
+  days_60: "Kakak Kelas Teladan",
+  story_3: "Penulis Kelas",
+  story_15: "Redaksi Mading",
+  story_50: "Pemimpin Redaksi Mading",
+  emotion_3: "Teman Curhat",
+  emotion_6: "Sahabat Sekelas",
+  emotion_20: "Kakak Pendengar",
+  vocab_3: "Juara Kosakata Kelas",
+  vocab_15: "Duta Bahasa Sekolah",
+  piggy_5: "Adik Hemat",
+  piggy_20: "Bendahara Cilik",
+  arcade_10: "Juara Kuis Kelas",
+  arcade_50: "Juara Cerdas Cermat",
+  arcade_24: "Juara Olimpiade Sekolah",
+};
+
 export const TITLES: TitleDef[] = [
-  { id: "t_penabung_cerdas", name: "Penabung Cerdas", rarity: "umum", source: { kind: "start" } },
-  { id: "t_pemula_ceria", name: "Pemula Ceria", rarity: "umum", source: { kind: "start" } },
+  { id: "t_penabung_cerdas", name: "Anak Rajin", rarity: "umum", source: { kind: "start" } },
+  { id: "t_pemula_ceria", name: "Murid Baru", rarity: "umum", source: { kind: "start" } },
   ...SHOP_TITLES.map(([k, name, rarity, price]): TitleDef => ({ id: `t_${k}`, name, rarity, source: { kind: "shop", price } })),
   ...JOURNEY_TITLES.map(([k, name, rarity, day]): TitleDef => ({ id: `t_${k}`, name, rarity, source: { kind: "journey", day } })),
-  { id: SELF_CONTROL_TITLE_ID, name: "Penahan Diri", rarity: "langka", source: { kind: "special", how: "Batalkan keinginan belanja setelah masa tunggu 48 jam" } },
+  { id: SELF_CONTROL_TITLE_ID, name: "Anak Paling Sabar", rarity: "langka", source: { kind: "special", how: "Batalkan keinginan belanja setelah masa tunggu 48 jam" } },
   ...MEDAL_CATALOG.map(
-    (m): TitleDef => ({ id: MEDAL_TITLE_ID(m.id), name: m.title, rarity: TIER_RARITY[m.tier], source: { kind: "medal", medalId: m.id } })
+    (m): TitleDef => ({ id: MEDAL_TITLE_ID(m.id), name: MEDAL_GELAR[m.id] ?? m.title, rarity: TIER_RARITY[m.tier], source: { kind: "medal", medalId: m.id } })
   ),
 ];
 
